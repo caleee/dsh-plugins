@@ -17,11 +17,11 @@ inputs:
     required: false
     default: ''
   notes:
-    description: Changelog body / release notes markdown (from the agent-LLM plan or human)
+    description: Changelog body / release notes markdown (from the agent-LLM plan or human); mutually exclusive with use_llm=true
     required: false
     default: ''
   use_llm:
-    description: Ask the workflow's configured LLM endpoint to generate the plan (requires RELEASE_LLM_* config)
+    description: Ask the workflow's configured LLM endpoint to generate the plan (requires RELEASE_LLM_* config); mutually exclusive with non-empty notes
     required: false
     default: 'false'
   dry_run:

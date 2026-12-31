@@ -379,3 +379,46 @@ test('CLI plan falls back to the latest plugin tag when package version is bumpe
   assert.equal(plan.nextVersion, '0.2.1')
   assert.ok(plan.changedFiles.includes('packages/demo/README.md'))
 })
+
+test('CLI plan --json --out writes both stdout and file; corrupt release.config.json yields friendly [release] ERROR', (t) => {
+  const repo = makeRepo({ released: true })
+  t.after(repo.cleanup)
+  repo.commit('docs: 更新 README', { 'packages/demo/README.md': '# demo\n\nMore docs.\n' })
+  let r = repo.run(['plan', '--plugin', '@caleee/demo', '--no-llm', '--json', '--out', 'out/plan.json'])
+  assert.equal(r.status, 0, r.stderr)
+  const printed = parseJsonOutput(r)
+  const written = JSON.parse(readFileSync(join(repo.root, 'out/plan.json'), 'utf8'))
+  assert.equal(printed.nextVersion, '0.1.1')
+  assert.deepEqual(written, printed)
+
+  writeFileSync(join(repo.root, 'release.config.json'), '{ not valid json')
+  r = repo.run(['plan', '--plugin', '@caleee/demo', '--no-llm'])
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /^\[release\] ERROR: 无法读取或解析 release\.config\.json/m)
+  assert.doesNotMatch(r.stderr, /\n\s+at /)
+})
+
+test('CLI publish --plan still enforces engines.dsh before writing', (t) => {
+  const repo = makeRepo({ released: true })
+  t.after(repo.cleanup)
+  repo.commit('docs: 更新 README', { 'packages/demo/README.md': '# demo\n\nMore docs.\n' })
+  const planPath = join(mkdtempSync(join(tmpdir(), 'dsh-plan-')), 'plan.json')
+  t.after(() => rmSync(dirname(planPath), { recursive: true, force: true }))
+  writeFileSync(planPath, JSON.stringify({
+    plugin: { name: '@caleee/demo', dir: 'packages/demo', version: '0.1.0' },
+    currentVersion: '0.1.0', nextVersion: '0.1.1', bump: 'patch', tag: '@caleee/demo@0.1.1',
+    changelogBody: '- 更新 README', llm: { used: false },
+  }))
+  const pkgPath = join(repo.root, 'packages/demo/package.json')
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  delete pkg.engines
+  writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
+  git(repo.root, 'add', '--', 'packages/demo/package.json')
+  git(repo.root, 'commit', '-q', '-m', 'chore: 移除 engines 测试')
+  const headBefore = git(repo.root, 'rev-parse', 'HEAD')
+  const r = repo.run(['publish', '--plugin', '@caleee/demo', '--plan', planPath])
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /缺少 engines\.dsh/)
+  assert.equal(git(repo.root, 'rev-parse', 'HEAD'), headBefore)
+  assert.equal(JSON.parse(readFileSync(pkgPath, 'utf8')).version, '0.1.0')
+})

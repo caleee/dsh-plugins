@@ -19,7 +19,7 @@
 
 | 组件 | 作用 |
 |---|---|
-| [`release.config.json`](../release.config.json) | 仓库/分支、插件目录、CHANGELOG、市场索引、tag/CHANGELOG 格式、legacy 映射、市场默认元数据/分类、LLM 默认端点/模型/超时（环境变量名固定见 `scripts/release/llm.mjs` 的 `LLM_ENV`）、提交/Release 文案模板 |
+| [`release.config.json`](../release.config.json) | 仓库/分支、插件目录、CHANGELOG、市场索引、tag/CHANGELOG 格式、legacy 映射、市场默认元数据/分类、LLM 默认端点/模型/超时（**不含环境变量名**；变量名固定为 `scripts/release/llm.mjs` 的 `LLM_ENV`）、提交/Release 文案模板 |
 | [`scripts/release.mjs`](../scripts/release.mjs) | `plan`（LLM 或确定性生成版本/CHANGELOG 计划）与 `publish`（执行完整发布）CLI |
 | [`scripts/release/lib.mjs`](../scripts/release/lib.mjs) + `lib.test.mjs` | 纯函数（SemVer、CHANGELOG、市场索引、提交解析、Release notes）与单测 |
 | [`scripts/release/llm.mjs`](../scripts/release/llm.mjs) | OpenAI 兼容 `/chat/completions` 调用（默认本机 magpie 网关）；严格 JSON 输出；失败回退 |
@@ -52,7 +52,7 @@
      -f notes="$(jq -r .changelogBody /tmp/release-plan.json)"
    gh run watch --repo caleee/dsh-plugins --exit-status
    ```
-   - Workflow 输入：`plugin`（必填）、`bump`（`auto|patch|minor|major`，`version` 为空时用）、`version`（可选，覆盖 bump）、`notes`（agent-LLM 审核后的 changelog/notes 正文）、`use_llm`（true 时由 Action 自身调 LLM，需配置 `RELEASE_LLM_*`；失败回退确定性）、`dry_run`。**`use_llm=true` 与 `notes` 非空互斥**（Action 在 pre-check 前显式报错，不会留下半完成状态）。
+   - Workflow 输入：`plugin`（必填）、`bump`（`auto|patch|minor|major`，`version` 为空时用）、`version`（可选，覆盖 bump）、`notes`（agent-LLM 审核后的 changelog/notes 正文）、`use_llm`（true 时由 Action 自身调 LLM，需配置 `RELEASE_LLM_*`；失败回退确定性）、`dry_run`。**二选一：`notes`（agent 审核后的变更文案）或 `use_llm=true`（Action 自调 LLM）**；两者同时提供时 Action 在预检前直接拒绝（不进入预检、不会产生任何提交）。
    - 也可本机执行：`node scripts/release.mjs publish --plugin @caleee/dsh-pipeline --plan /tmp/release-plan.json`（或 `--version --notes-file`；`--dry-run` 仅预览）。
 5. **发布脚本执行顺序**：
    1. `packages/<dir>/package.json` version → next；`CHANGELOG.md` 插入新版本章节（Unreleased 手写内容优先）；
@@ -73,8 +73,8 @@
 
 ## 4. 多插件规则（以后新插件照做）
 
-- 新插件放进 `packages/<name>/`（清单见 [`docs/ADDING_PLUGIN.md`](ADDING_PLUGIN.md)）；`listPlugins` 自动发现带 `dsh.bundle.patch` 的包；`release-check` 逐个校验。
-- **一次发布一个插件**：`--plugin <name>`；各插件独立版本、独立 tag（`<name>@<version>`）、独立市场 `plugins[]` 条目与 `versions[]`。
+- 新插件放进 `packages/<dir>/`（清单见 [`docs/ADDING_PLUGIN.md`](ADDING_PLUGIN.md)）；`listPlugins` 自动发现带 `dsh.bundle.patch` 的包；`release-check` 逐个校验。
+- **一次发布一个插件**：`--plugin <package>`；各插件独立版本、独立 tag（`<package>@<version>`）、独立市场 `plugins[]` 条目与 `versions[]`。
 - 市场条目自动生成：title/description 来自 `locale/{en,zh}.json`，icon 来自 `package.json#icon`（内联 data URL，≤32 KiB），author/homepage/repository 来自包元数据；分类/标签在 `release.config.json` 的 `market.plugins` 补充（可选）。
 - 提交 A 只改该插件的 `package.json` 与 `CHANGELOG.md`；提交 B 只改 `market/index.json`。互不串扰。
 - 首次发布：无历史 tag，`plan` 读取该插件目录全部提交（最多 100 条）；新插件 `package.json` 初始版本写 `0.0.0`，首次用 `--bump minor`（→ `0.1.0`）或 `--version <高于当前>`。
@@ -102,7 +102,7 @@
   - 市场索引未推：`git push origin main`；若脚本在 commit A 后中断，可手工按 `release-check` 提示补 `market/index.json`（但不要移动 tag/改 source.commit）。
 - **绝不** `npm publish`、不重打/移动已发布 tag、不改已发布版本的 `source.commit`、不手改已发布 CHANGELOG 历史（可新增修订说明）。
 - **回滚**：安装旧 tag/commit：`dsh plugin --profile <profile> remove <package>` → `add "github:caleee/dsh-plugins#<old-tag>&path:/packages/<dir>"` → 重启宿主；市场历史版本保留在 `versions[]`，客户端可安装任一精确版本（当前市场的版本选择以客户端为准）。
-- 历史：v0.2.0 是首次发布（tag `v0.2.0`、Release v0.2.0）；从 v0.2.1 起使用 canonical tag `<name>@<version>` 与 `## [<name>@<version>]` CHANGELOG 标题。
+- 历史：v0.2.0 是首次发布（tag `v0.2.0`、Release v0.2.0）；从 v0.2.1 起使用 canonical tag `<package>@<version>` 与 `## [<package>@<version>]` CHANGELOG 标题。
 
 ## 7. 当前状态（2026-12-31）
 

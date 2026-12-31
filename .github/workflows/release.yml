@@ -32,12 +32,12 @@ on:
         default: ''
         type: string
       notes:
-        description: 'Changelog body / release notes markdown from the agent-LLM plan or human (optional)'
+        description: 'Changelog body / release notes markdown from the agent-LLM plan or human (optional); mutually exclusive with use_llm=true'
         required: false
         default: ''
         type: string
       use_llm:
-        description: 'Let the workflow call the configured LLM endpoint (needs RELEASE_LLM_* vars/secrets)'
+        description: 'Let the workflow call the configured LLM endpoint (needs RELEASE_LLM_* vars/secrets); mutually exclusive with non-empty notes'
         required: true
         default: 'false'
         type: choice

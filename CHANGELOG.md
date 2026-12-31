@@ -7,15 +7,14 @@
 
 ### Changed
 
-- 文档：补充 `release.yml` Action 自检（发布前 test/pack/release:check、发布后 strict）与 bot 推送不再触发 `ci.yml` 的说明。
-- 发版自动化（质量环落修）：LLM 环境变量固定为 `RELEASE_LLM_API_BASE/KEY/MODEL`（CLI 与 Action 共用，key 仅 Secrets）；发布提交 subject 缩短为 `chore(release|market): 发布 <version>` 并校验单行/中文/≤72；临时目录默认清理（`--keep-temp` 保留）；`--json` 仅 plan；`gh release` URL 改用 `gh release view` 读取；移除未用 `deterministicPlan`、复用市场展示字段逻辑。
-- 发版自动化测试：新增 `scripts/release/cli.test.mjs`（plan/publish/release-check 9 项集成测试：docs-only bump、LLM 回退、参数守卫、dry-run、脏工作区/重复 tag 拒绝、端到端 publish、legacy/多插件校验）。
+- 发版自动化：LLM 环境变量固定为 `RELEASE_LLM_API_BASE/KEY/MODEL`（唯一定义在 `scripts/release/llm.mjs` 的 `LLM_ENV`；`release.config.json` 只放默认 API base/模型/超时，**不含变量名**）；发布提交 subject 缩短为 `chore(release|market): 发布 <version>` 并校验单行/中文/≤72；临时目录默认清理（`--keep-temp` 保留）；`gh release` URL 改用 `gh release view`；`--json` 仅 `plan`、`--out` 另存计划；统一 `release-check`/发布脚本的配置与 JSON 错误摘要。
+- 文档：补充 `release.yml` 自检与 bot 推送不重复触发 CI；统一 `<dir>`/`<package>`/`<profile>` 占位符；补齐 `tagMessage`、Action 输入互斥（`notes` 与 `use_llm=true` 二选一）、Secrets 仅用于 `RELEASE_LLM_API_KEY` 的说明；`market/README.md` 改为自动化流程说明。
 
 ### Fixed
 
-- `--llm` 与 `--notes-file` 同时传入时显式报错（不再静默跳过 LLM）；LLM 调用全程捕获异常并清洗 prompt 中的提交文本（防提示注入/换行破坏）；发布前强制 `nextVersion > 当前包版本` 且 `> 市场最新`，拒绝回退/重发；输入/计划 JSON 错误统一友好提示。
-- `isDocsOnlyFile` 区分运行时 `skill/`、`protocol/` 与真正文档；`release-check` 对未发布新插件/新版本在非 strict 模式仅 warning（strict 报错）。
-- 质量环第二轮：`release.config.json`/`release-check.mjs` 读取与解析错误统一为友好错误并走 FAIL 摘要；`publish --plan` 与 `--llm`/`--notes-file` 显式互斥；Action 在预检前拒绝 `use_llm=true` + `notes` 组合；`plan` 的基线 tag 在当前版本未发布时回退到该插件最新 canonical/legacy tag；本机发布要求默认分支；LLM 环境变量名唯一真源改为 `llm.mjs` 的 `LLM_ENV`（文档同步）；清理未用 import；补充 `--plan` 归属/缺 `engines.dsh` 等测试回归。
+- 发版 CLI：`--llm`/`--notes-file`、`--plan`/`--llm`、`--plan`/`--notes-file` 互斥显式报错；发布前校验默认分支、`nextVersion > 当前版本` 且 `> 市场最新`、`engines.dsh`、重复 tag/脏工作区；`plan` 基线在当前版本未发布时回退最近 canonical/legacy tag；`--llm` 异常全程捕获并清洗 prompt；`isDocsOnlyFile` 区分 `skill/`、`protocol/` 与文档；`release-check` 对未发布新插件/新版本非 strict 仅 warning。
+- 发布提交与市场索引：docs-only 变更即使来自 `feat` 提交也按 patch（按插件目录实际变更文件判定）；market 展示字段逻辑复用并有 existing 刷新测试；移除 `deterministicPlan` 死代码。
+- 测试：新增 `scripts/release/cli.test.mjs`（10 项 CLI/门禁集成测试：plan/bump/LLM 回退/参数与分支守卫/`--out`/配置损坏/dry-run/端到端 publish/`--plan` 缺 engines/legacy+多插件+tag 校验）与 `scripts/release/lib.test.mjs` 13 项纯函数测试。
 
 ## [@caleee/dsh-pipeline@0.2.1] - 2026-12-31
 

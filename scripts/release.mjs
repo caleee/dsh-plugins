@@ -276,7 +276,9 @@ async function makePlan(opts, config, plugin) {
     llm,
   }
   if (opts.out) {
-    writeFileSync(resolve(ROOT, opts.out), JSON.stringify(plan, null, 2) + '\n')
+    const outPath = resolve(ROOT, opts.out)
+    mkdirSync(dirname(outPath), { recursive: true })
+    writeFileSync(outPath, JSON.stringify(plan, null, 2) + '\n')
     log(`计划写入 ${opts.out}`)
   }
   return plan
