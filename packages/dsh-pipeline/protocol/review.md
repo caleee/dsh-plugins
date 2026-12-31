@@ -12,6 +12,7 @@
 3. 子代理完成后，宿主把两轴结论写入计划 `## 审查`（必须同时含 `Standards` 与 `Spec`）；若项目声明了 `报告落点`，同时落盘合并报告文件。findings 分级 P0/P1/P2。
 4. 返回结果包含 `run`（两轴状态/摘要/报告路径）；任一轴失败/超时 → `advance` 被拒。
 5. **重试**：`pipeline action="run"` 重新并行派发两轴。
+6. **过期保护**：审查结论与工作树内容绑定。审查通过后若又改了代码（计划/报告文件除外），`advance` 会以 `PIPELINE_REVIEW_STALE` 拒绝，必须先 `pipeline action="run"` 重新审查；仅更新计划、写报告或 git commit 不会使结论过期。
 
 ## 处理 findings
 
@@ -21,5 +22,5 @@
 
 ## 退出（review → finish 硬门）
 
-- 需要：两轴子代理运行成功 + 计划 `## 审查`（或执行记录）同时含 `Standards` 与 `Spec` 结论（+ 声明了报告落点时报告存在）。
+- 需要：两轴子代理运行成功 + 计划 `## 审查`（或执行记录）同时含 `Standards` 与 `Spec` 结论（+ 声明了报告落点时报告存在）+ 工作树未在审查后改动（否则 `PIPELINE_REVIEW_STALE`）。
 - 通过后 `pipeline action="advance"` 进入 `finish`；宿主会自动执行项目声明的门禁命令。

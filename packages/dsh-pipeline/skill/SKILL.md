@@ -79,6 +79,7 @@ pipeline **默认不介入日常任务**：插件处于 `idle`，不重置、不
 - **动作**：`advance` 进入本环时，宿主**并行**派发两个独立只读子代理：**Standards**（项目成文规范）与 **Spec**（原始诉求/计划忠实度），互不可见、不合并、不重排；基准取项目声明 `审查基准`（缺省 `HEAD`）。
 - 完成后宿主把两轴结论写入 `## 审查`（同时含 `Standards` 与 `Spec`）；项目声明了 `报告落点` 时同时落盘报告文件。findings 分 P0/P1/P2。
 - **处理**：P0/P1 修复后 `pipeline action="run"` 重审；P2 可处理或明确记入遗留项。
+- **过期保护**：审查结论绑定工作树指纹；审查通过后若又改代码（计划/报告除外），`advance` 返回 `PIPELINE_REVIEW_STALE`，必须 `run` 重审；仅更新计划/报告或 commit 不会使结论过期。
 - **退出硬门**：两轴子代理成功 + 双轴记录（+ 报告存在）→ `advance` 进入 `finish`（宿主自动运行门禁命令）。
 
 ### ⑥ finish 收尾（门禁命令 + 内置提交规范）
@@ -86,6 +87,7 @@ pipeline **默认不介入日常任务**：插件处于 `idle`，不重置、不
 - **动作**：
   1. 从 `review` 进入时宿主自动运行项目声明的 `门禁命令` 并把结果追加到 `## 执行记录`；失败则阻止 `advance`，修复后 `pipeline action="run"` 重跑。
   2. 核对四项：验证证据 / 简化记录 / 双轴审查 / 计划状态 `- **状态**：已完成`。
+     - **过期保护**：门禁通过后再改代码（计划/报告除外），`advance` 会自动重跑门禁（或返回 `PIPELINE_FINISH_GATE_STALE`）；commit 本身不会使门禁结果过期（审查/门禁基准固定为解析后的 commit sha）。
   3. 按内置提交规范提交：**Type 英文 + 中文 subject**，≤50（硬上限 72），**禁 emoji**，一个逻辑一个 commit，body 写 why；用 `git commit --only <精确 pathspec>`，**禁裸 `git add -A` / 裸 `git commit`**。
   4. 回填计划状态/索引（按项目约定）；推送/发布不自动做（发布须用户点名）。
   5. `pipeline action="advance"` → `done`。
@@ -112,7 +114,9 @@ pipeline **默认不介入日常任务**：插件处于 `idle`，不重置、不
 | `PIPELINE_PLAN_ONLY` | align/plan 阶段只允许只读与写计划目录；`bash`/非计划文件写入被拒；完成计划并获批后 advance |
 | `PIPELINE_SIMPLIFY_RUN_REQUIRED` | 简化子代理未成功；`pipeline action="run"` 重试（或修复上次失败原因） |
 | `PIPELINE_REVIEW_RUN_REQUIRED` / `PIPELINE_REVIEW_REPORT_MISSING` | 双轴子代理未成功/报告缺失；`pipeline action="run"` 重审 |
+| `PIPELINE_REVIEW_STALE` | 审查通过后工作树又改了代码；处理/确认改动后 `pipeline action="run"` 重审，再 advance |
 | `PIPELINE_FINISH_GATE_REQUIRED` | 收尾门禁未绿或未运行；修复后 `pipeline action="run"` 重跑门禁 |
+| `PIPELINE_FINISH_GATE_STALE` | 门禁通过后工作树又改了代码；`pipeline action="run"` 重跑门禁（`advance` 通常会自动重跑） |
 | `STOP_NOT_USER_AUTHORIZED` / `OVERRIDE_NOT_USER_AUTHORIZED` | 最近一条用户消息没有退出语/逃生语；只能由用户原话授权 |
 | plan → execute 被拒（缺证据/验证/未批准） | 补 `## Context` 的 `file:line`/退出码/URL 与 `## 验证`；走 `exit_plan_mode` 或 `ask_user_question` 审批 |
 | `advance` 在 idle/done 被拒 | 流水线未激活或已收尾；默认放行，无需 advance |
