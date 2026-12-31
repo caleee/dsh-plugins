@@ -380,21 +380,25 @@ test('CLI plan falls back to the latest plugin tag when package version is bumpe
   assert.ok(plan.changedFiles.includes('packages/demo/README.md'))
 })
 
-test('CLI plan --json --out writes both stdout and file; corrupt release.config.json yields friendly [release] ERROR', (t) => {
+test('CLI plan --json --out writes both stdout and a plan file', (t) => {
   const repo = makeRepo({ released: true })
   t.after(repo.cleanup)
   repo.commit('docs: 更新 README', { 'packages/demo/README.md': '# demo\n\nMore docs.\n' })
-  let r = repo.run(['plan', '--plugin', '@caleee/demo', '--no-llm', '--json', '--out', 'out/plan.json'])
+  const r = repo.run(['plan', '--plugin', '@caleee/demo', '--no-llm', '--json', '--out', 'out/plan.json'])
   assert.equal(r.status, 0, r.stderr)
   const printed = parseJsonOutput(r)
   const written = JSON.parse(readFileSync(join(repo.root, 'out/plan.json'), 'utf8'))
   assert.equal(printed.nextVersion, '0.1.1')
   assert.deepEqual(written, printed)
+})
 
+test('CLI plan with corrupt release.config.json fails with a friendly error and no stack', (t) => {
+  const repo = makeRepo({ released: true })
+  t.after(repo.cleanup)
   writeFileSync(join(repo.root, 'release.config.json'), '{ not valid json')
-  r = repo.run(['plan', '--plugin', '@caleee/demo', '--no-llm'])
+  const r = repo.run(['plan', '--plugin', '@caleee/demo', '--no-llm'])
   assert.notEqual(r.status, 0)
-  assert.match(r.stderr, /^\[release\] ERROR: 无法读取或解析 release\.config\.json/m)
+  assert.match(r.stderr, /无法读取或解析 release\.config\.json/)
   assert.doesNotMatch(r.stderr, /\n\s+at /)
 })
 

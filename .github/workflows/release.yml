@@ -61,9 +61,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      # Optional LLM endpoint for `use_llm=true`. Prefer repo Variables for the
-      # base/model and a repo Secret for the API key; the script also falls back
-      # to deterministic commit-derived notes if the LLM is unavailable.
+      # Optional LLM endpoint for `use_llm=true`. BASE/MODEL come from repo Variables
+      # (empty -> same-name Secrets fallback); API_KEY is read from Secrets only.
+      # The script falls back to deterministic commit-derived notes if the LLM is unavailable.
       RELEASE_LLM_API_BASE: ${{ vars.RELEASE_LLM_API_BASE || secrets.RELEASE_LLM_API_BASE }}
       RELEASE_LLM_MODEL: ${{ vars.RELEASE_LLM_MODEL || secrets.RELEASE_LLM_MODEL }}
       RELEASE_LLM_API_KEY: ${{ secrets.RELEASE_LLM_API_KEY }}

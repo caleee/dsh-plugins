@@ -13,7 +13,7 @@ user-invocable: true
 ## 0. 先读与前置检查
 
 1. 阅读 `release.config.json`（仓库、tag 模板、CHANGELOG、市场索引、LLM 端点、legacy tag 映射）与 `docs/RELEASING.md`。
-2. 确认发版对象：`--plugin <package-name>`（如 `@caleee/dsh-pipeline`）；多插件仓库**一次发布一个插件**。
+2. 确认发版对象：`--plugin <package>`（如 `@caleee/dsh-pipeline`）；多插件仓库**一次发布一个插件**。
 3. 确认工作区干净、位于默认分支且与远端同步：`git status --porcelain` 为空；`git status -sb` 不落后；CI 绿。
 4. 确认要发布的变更都已提交（`release plan` 只统计自上个 tag 以来**触及插件目录**的提交；未提交的改动会被视为 dirty）。
 
@@ -53,7 +53,7 @@ gh run watch "$RUN" --repo caleee/dsh-plugins --exit-status
 ```
 
 - `bump` 在表单中选择（默认 `auto`）；传了 `version` 则以 `version` 为准（`bump` 仅作 `auto` 的回退）。
-- 可选 `-f use_llm=true`：让 Action 自己调用 LLM 生成计划（需在仓库 Variables 配置 `RELEASE_LLM_API_BASE`、`RELEASE_LLM_MODEL`，Secrets 配置 `RELEASE_LLM_API_KEY`；**与 `notes` 二选一**，同时给出会被 Action 在预检前直接拒绝、不产生提交；未配置/失败会回退确定性计划）。
+- 可选 `-f use_llm=true`：让 Action 自己调用 LLM 生成计划（需在仓库 Variables 配置 `RELEASE_LLM_API_BASE`、`RELEASE_LLM_MODEL`（为空时回退同名 Secrets），Secrets 配置 `RELEASE_LLM_API_KEY`（仅 Secrets）；**与 `notes` 二选一**，同时给出会被 Action 在预检前直接拒绝、不产生提交；未配置/失败会回退确定性计划）。
 - 可选 `-f dry_run=true`：只输出计划，不提交/不推送/不建 Release。
 - Action 会：`pnpm test` → `pnpm pack:check` → `pnpm release:check` → 调 `scripts/release.mjs publish`（bump、CHANGELOG、commit、tag、市场索引、push main+tag、tarball、GitHub Release、严格校验）。
 

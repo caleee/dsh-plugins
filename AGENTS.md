@@ -23,7 +23,7 @@
 ## 发版（agent-LLM 驱动，GitHub-only，多插件通用）
 
 - **发版入口**：项目 skill `.dsh/skills/dsh-plugin-release/SKILL.md` + `docs/RELEASING.md`；脚本 `scripts/release.mjs`（`plan` / `publish`），配置 `release.config.json`。
-- **标准流程**：`node scripts/release.mjs plan --plugin <name> --llm --json`（LLM 依据上个 tag 以来触及插件目录的提交生成 bump + CHANGELOG，失败自动回退确定性计划）→ agent 对照 `git log` 审核 → 触发 GitHub Action `.github/workflows/release.yml`（composite action `.github/actions/release`，传入 `plugin`/`version` 或 `bump`/`notes`）或本机 `node scripts/release.mjs publish --plugin <name> --plan <file>`。脚本负责 bump、CHANGELOG、commit、tag、市场索引、tarball、push、GitHub Release、`release:check --strict`。
+- **标准流程**：`node scripts/release.mjs plan --plugin <package> --llm --json`（LLM 依据上个 tag 以来触及插件目录的提交生成 bump + CHANGELOG，失败自动回退确定性计划）→ agent 对照 `git log` 审核 → 触发 GitHub Action `.github/workflows/release.yml`（composite action `.github/actions/release`，传入 `plugin`/`version` 或 `bump`/`notes`）或本机 `node scripts/release.mjs publish --plugin <package> --plan <file>`。脚本负责 bump、CHANGELOG、commit、tag、市场索引、tarball、push、GitHub Release、`release:check --strict`。
 - **多插件**：`packages/*`（含 `dsh.bundle.patch`）自动发现；**一次发布一个插件**；tag `<package>@<version>`；市场条目/icon/title 自动从包 locale/icon/package.json 生成；新插件清单见 `docs/ADDING_PLUGIN.md`。历史 `v0.2.0` 通过 `release.config.json` 的 `legacyTags`/`legacyChangelogHeadings` 兼容。
 - **一致性门禁**：`pnpm release:check`（`--strict` 用于发布）；CI 运行 `pnpm test` + `pnpm pack:check` + `pnpm release:check`（checkout 需 `fetch-depth: 0`）。禁止绕过脚本手改版本/手打 tag/手改市场索引。
 - **红线**：只有用户明确要求发版后才 push/tag/Create Release；**不发 npm 包**（不 `npm publish`）；不移动/重打已发布 tag；不改已发布版本的 `market source.commit`；LLM 生成的变更文案必须经 agent 对照提交审核，不得编造。

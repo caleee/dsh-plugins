@@ -36,12 +36,13 @@ import { generatePlanWithLlm } from './release/llm.mjs'
 
 const ROOT = process.env.RELEASE_ROOT ? resolve(process.env.RELEASE_ROOT) : resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const USAGE = `用法:
-  node scripts/release.mjs plan    [--plugin <name>] [--bump auto|patch|minor|major | --version X.Y.Z] [--llm] [--json] [--out <file>]
-  node scripts/release.mjs publish [--plugin <name>] [--plan <file>] [--bump ... | --version X.Y.Z] [--notes-file <file>] [--llm]
+  node scripts/release.mjs plan    [--plugin <package>] [--bump auto|patch|minor|major | --version X.Y.Z] [--llm] [--json] [--out <file>]
+  node scripts/release.mjs publish [--plugin <package>] [--plan <file>] [--bump ... | --version X.Y.Z] [--notes-file <file>] [--llm]
                                    [--dry-run] [--no-push] [--skip-release] [--force] [--keep-temp] [--date YYYY-MM-DD]
 
 plan:  --json 打印计划 JSON；--out <file> 另外写入文件（可与 --json 同用）。--llm 与 --notes-file 互斥。
 publish: 总是输出 JSON；--plan 与 --llm / --notes-file 互斥（计划文件已含版本与文案，直接编辑 plan.changelogBody）。
+         可选：--force 在无相关变更时仍发布；--date YYYY-MM-DD 指定 CHANGELOG 日期；--title <title> 指定 Release 标题；--keep-temp 保留临时目录。
          发布前检查：干净工作区、在默认分支（CI Action 除外）、nextVersion > 当前版本且 > 市场最新、目标 tag 不存在。
 环境变量（LLM，固定接口）: RELEASE_LLM_API_BASE / RELEASE_LLM_API_KEY / RELEASE_LLM_MODEL
   （默认端点/模型见 release.config.json 的 llm.defaultApiBase/defaultModel；Action 中用 Variables 配 BASE/MODEL、Secrets 配 KEY）

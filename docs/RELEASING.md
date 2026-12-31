@@ -27,7 +27,7 @@
 | [`.github/actions/release/action.yml`](../.github/actions/release/action.yml) | 可复用 composite Action：安装 → pre-release checks → `scripts/release.mjs publish` |
 | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | `workflow_dispatch` 发版入口（Agent/human 触发） |
 | [`.dsh/skills/dsh-plugin-release/SKILL.md`](../.dsh/skills/dsh-plugin-release/SKILL.md) | agent 发版 SOP（LLM 计划→审核→发布→校验） |
-| `pnpm release:plan` / `release:publish` / `release:check` | 本地便捷命令（等价 `node scripts/release.mjs plan|publish` 与 `node scripts/release-check.mjs`；本 SOP 统一用 node 直调以避免 pnpm 参数转发差异） |
+| `pnpm release:plan` / `release:publish` / `release:check`（`:strict`）/ `pnpm test:packages` | 本地便捷别名（等价 `node scripts/release.mjs plan|publish`、`node scripts/release-check.mjs [--strict]`、`pnpm -r test`；本 SOP 统一用 node/`pnpm test`/`pnpm release:check`，别名供直接调用） |
 
 ## 3. Agent-LLM 驱动发版 SOP（正常流程）
 
@@ -42,7 +42,7 @@
    - 指定版本/力度：`--version X.Y.Z` 或 `--bump patch|minor|major`；`--no-llm` 可跳过 LLM。
    - LLM 调用：默认 `http://127.0.0.1:3425/v1` + `opencode-go/deepseek-v4.1-flash`（magpie 网关）；固定环境变量接口 `RELEASE_LLM_API_BASE` / `RELEASE_LLM_API_KEY` / `RELEASE_LLM_MODEL`（CLI 与 Action 共用，不再各自定义变量名；默认值在 `release.config.json` 的 `llm.defaultApiBase/defaultModel`）。**任何失败（网络/HTTP/坏 JSON/异常）都回退确定性计划并写入 `llm.error`**，不会自动瞎编，也不会抛出未捕获异常。
    - `plan`：`--llm` 与 `--notes-file` 互斥；`--json` 打印计划 JSON，`--out <file>` 另外写入文件（可同用）；`publish` 始终输出 JSON，`--json` 仅用于 `plan`。
-   - `publish`：`--plan <file>` 与 `--llm`/`--notes-file` 互斥（计划文件已含版本与文案，直接改 `plan.changelogBody`）；`--dry-run`/`--keep-temp`（保留 tarball/notes 临时目录，默认自动清理）；`--no-push`/`--skip-release` 仅用于调试。
+   - `publish`：`--plan <file>` 与 `--llm`/`--notes-file` 互斥（计划文件已含版本与文案，直接改 `plan.changelogBody`）；可选 `--dry-run` 仅预览、`--force` 在无相关变更时仍发布、`--date YYYY-MM-DD` 指定 CHANGELOG 日期、`--title <title>` 指定 Release 标题、`--keep-temp` 保留 tarball/notes 临时目录（默认自动清理）；`--no-push`/`--skip-release` 仅用于分段调试。
 3. **agent 审核**：对照 `git log <baseTag>..HEAD -- <plugin.dir>` 核对 `changelogBody`（只写真实变更、不编造；必要时手改 plan JSON 的 `changelogBody`）。确认版本级别/`nextVersion`。
 4. **发布（推荐 GitHub Action）**：
    ```sh
@@ -70,7 +70,7 @@
 
 ### Action 的可选 LLM 配置（GitHub 仓库 Settings）
 
-若希望 Action 自身（`use_llm=true`）调用 LLM：在仓库 **Variables** 配置 `RELEASE_LLM_API_BASE`、`RELEASE_LLM_MODEL`（OpenAI 兼容网关地址/模型；Variables 为空时回退读取同名 Secrets），在 **Secrets** 配置 `RELEASE_LLM_API_KEY`（**key 只能放 Secrets**，走 Variables 不会生效；本地网关可不设 key）。环境变量名是**固定接口**，唯一定义在 `scripts/release/llm.mjs` 的 `LLM_ENV`（CLI/Action 共用）；`release.config.json` 只提供默认 API base/模型/超时，不是变量名的真源。**默认推荐 agent 本地用 magpie 网关生成/审核计划后把 `notes` 传给 Action**（此时不要设 `use_llm=true`）；无 LLM 配置或调用失败时 `use_llm=true` 会自动回退确定性提交摘要，`llm.error` 记录在日志里。
+若希望 Action 自身（`use_llm=true`）调用 LLM：在仓库 **Variables** 配置 `RELEASE_LLM_API_BASE`、`RELEASE_LLM_MODEL`（OpenAI 兼容网关地址/模型；Variables 为空时回退读取同名 Secrets），在 **Secrets** 配置 `RELEASE_LLM_API_KEY`（**key 只从 Secrets 读取**；本地网关可不设 key）。环境变量名是**固定接口**，唯一定义在 `scripts/release/llm.mjs` 的 `LLM_ENV`（CLI/Action 共用）；`release.config.json` 只提供默认 API base/模型/超时，不是变量名的真源。**默认推荐 agent 本地用 magpie 网关生成/审核计划后把 `notes` 传给 Action**（此时不要设 `use_llm=true`）；无 LLM 配置或调用失败时 `use_llm=true` 会自动回退确定性提交摘要，`llm.error` 记录在日志里。
 
 ## 4. 多插件规则（以后新插件照做）
 
