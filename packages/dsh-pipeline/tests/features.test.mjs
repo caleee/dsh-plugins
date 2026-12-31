@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   upsertSection, appendToSection, parsePipelineDeclaration, extractText, parseAskAnswers,
   countAnsweredQuestions, hasApprovalAnswer, checkCommitMessage, parsePorcelainPaths, runPrecheck, decideAction,
+  isPlanDone, sectionsOf, reviewRecordCheck, simplifyRecordCheck,
 } from '../lib.js'
 
 const base = (over = {}) => ({
@@ -197,4 +198,31 @@ test('parsePorcelainPaths preserves the first character of modified and untracke
   assert.deepEqual(parsePorcelainPaths('R  old.md -> README.md'), ['README.md'])
   assert.deepEqual(parsePorcelainPaths(''), [])
   assert.deepEqual(parsePorcelainPaths(' M README.md\n?? EADME.md'), ['README.md', 'EADME.md'])
+})
+
+test('isPlanDone accepts complete/archived status bullets in common formats only', () => {
+  assert.equal(isPlanDone('- **状态**：已完成'), true)
+  assert.equal(isPlanDone('- **状态**: 已归档'), true)
+  assert.equal(isPlanDone('- 状态：已完成'), true)
+  assert.equal(isPlanDone('- **状态**： 已完成'), true)
+  assert.equal(isPlanDone('- **状态**：待办'), false)
+  assert.equal(isPlanDone('- **状态**：已废弃'), false)
+  assert.equal(isPlanDone('> 更新: 2026 | 状态: 已完成'), false)
+})
+
+test('review/simplify checks scan all matching sections (prefix headings cannot shadow the real one)', () => {
+  const plan = `## 审查基准\n\nmain\n\n## 审查\n\nStandards 通过；Spec 通过\n`
+  assert.equal(reviewRecordCheck(plan).ok, true)
+  assert.ok(sectionsOf(plan, /审查/).length === 2)
+  assert.equal(simplifyRecordCheck('## 简化记录\n\n已简化\n').ok, true)
+})
+
+test('binding the first plan path keeps an approval obtained before binding', () => {
+  const approvedFirst = decideAction(
+    base({ stage: 'plan', planApproved: true, planPath: null }),
+    { action: 'start', planPath: '/tmp/p.md', stage: 'plan' },
+    { planPath: '/tmp/p.md', planExists: true, planText: '' },
+  )
+  assert.equal(approvedFirst.state.planPath, '/tmp/p.md')
+  assert.equal(approvedFirst.state.planApproved, true)
 })

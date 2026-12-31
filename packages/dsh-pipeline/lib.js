@@ -32,6 +32,29 @@ export function sectionOf(text, re) {
   return out.join('\n').trim()
 }
 
+/** Bodies of every `##` section whose heading matches `re` (in document order). */
+export function sectionsOf(text, re) {
+  if (typeof text !== 'string') return []
+  const lines = text.split(/\r?\n/)
+  const bodies = []
+  let current = null
+  for (const line of lines) {
+    if (/^##\s+/.test(line)) {
+      if (current !== null) bodies.push(current.join('\n').trim())
+      current = re.test(line) ? [] : null
+      continue
+    }
+    if (current !== null) current.push(line)
+  }
+  if (current !== null) bodies.push(current.join('\n').trim())
+  return bodies
+}
+
+/** Whether the plan's status bullet marks it completed/archived (accepts bold or plain 状态). */
+export function isPlanDone(text) {
+  return /^\s*-\s*(?:\*\*)?状态(?:\*\*)?\s*[：:]\s*(?:已完成|已归档)/m.test(String(text ?? ''))
+}
+
 const EVIDENCE_PATTERNS = [
   /[\w./-]+\.(?:md|ts|tsx|js|mjs|cjs|py|go|rs|sh|sql|json|ya?ml|toml|swift|vue|java|kt)\s*:\d+/i,
   /(?:退出码|exit\s*code|exit)\s*[::=]?\s*\d+/i,
@@ -69,7 +92,7 @@ export function verificationEvidenceCheck(text) {
 }
 
 export function simplifyRecordCheck(text) {
-  const sec = sectionOf(text, /简化/)
+  const sec = sectionsOf(text, /简化/).join('\n')
   if (sec && /sonata-simplify|已简化|简化轮|Simplify/i.test(sec)) return { ok: true }
   const exec = sectionOf(text, /执行记录/)
   if (/简化|sonata-simplify|simplify/i.test(exec)) return { ok: true }
@@ -77,7 +100,7 @@ export function simplifyRecordCheck(text) {
 }
 
 export function reviewRecordCheck(text) {
-  const rev = sectionOf(text, /审查|code\.review/i)
+  const rev = sectionsOf(text, /审查|code\.review/i).join('\n')
   const scope = rev || sectionOf(text, /执行记录/)
   if (!scope) return { ok: false, reason: '缺少审查轮记录（计划「## 审查」或执行记录）' }
   if (!/Standards/i.test(scope) || !/Spec/i.test(scope)) {
@@ -187,7 +210,7 @@ export function gateForAdvance(state, planText, opts = {}) {
     if (!verificationEvidenceCheck(planText).ok) missing.push('验证证据')
     if (!simplifyRecordCheck(planText).ok) missing.push('简化记录')
     if (!reviewRecordCheck(planText).ok) missing.push('双轴审查记录')
-    if (!/^-\s*\*\*状态\*\*[：:]\s*(?:已完成|已归档)/m.test(planText)) missing.push('计划状态=已完成')
+    if (!isPlanDone(planText)) missing.push('计划状态=已完成')
     if (missing.length) return { ok: false, reason: `收尾门未通过，缺：${missing.join('、')}（四项齐全 + 计划状态回填）` }
     if (state.finishGate?.ok !== true) {
       return {
@@ -453,7 +476,12 @@ export function decideAction(state, args, { planPath, planText = '', planExists 
     let planChanged = false
     if (args?.planPath) {
       const resolved = resolve(String(args.planPath))
-      if (resolved !== st.planPath) { planApproved = false; planChanged = true }
+      if (resolved !== st.planPath) {
+        // Replacing an existing plan invalidates its approval. Binding the first plan path keeps an
+        // approval already obtained in this cycle (e.g. exit_plan_mode submitted before the path was bound).
+        if (st.planPath) planApproved = false
+        planChanged = true
+      }
       nextPlan = resolved
     }
     let target = args?.stage

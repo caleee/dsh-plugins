@@ -715,3 +715,35 @@ test('review baseline uses the declared 审查基准 before the captured start r
     assert.doesNotMatch(prompt, /审查基准: `start-ref-abc`/)
   }
 })
+
+test('subagent timeout disposes the activation and reports a timeout failure', async () => {
+  const cwd = makeProject()
+  const planFile = writePlanFile(cwd, 'plan.md', PLAN_CORE)
+  const h = await createHarness({ config: { simplifyTimeoutMs: 50 } })
+  let disposed = false
+  h.services.subagents.startActivation = async (spec) => {
+    h.calls.subagents.push(spec)
+    let resolveResult
+    const result = new Promise((resolve) => { resolveResult = resolve })
+    return {
+      childId: spec.childId,
+      result,
+      dispose: async () => {
+        disposed = true
+        resolveResult({ output: [], stopReason: 'aborted' })
+      },
+    }
+  }
+  const agent = h.agentOf('s-timeout', cwd)
+  await h.preStep({ agent, turn: 1, messages: [{ source: { kind: 'user' }, content: '/pipeline 做玩具任务' }] })
+  await h.toolResult({ name: 'ask_user_question', agent }, { isError: false, value: { answers: [{ selected: ['确认'], custom: '' }] } })
+  assert.equal((await h.run('start', agent, { planPath: planFile, stage: 'execute' })).ok, true)
+  const started = Date.now()
+  const timedOut = await h.run('advance', agent)
+  assert.equal(timedOut.ok, false)
+  assert.equal(timedOut.error, 'SIMPLIFY_RUN_FAILED')
+  assert.match(timedOut.reason, /超时/)
+  assert.equal(disposed, true)
+  assert.ok(Date.now() - started < 2000)
+  assert.equal(readState('s-timeout').runs.simplify.status, 'failed')
+})
