@@ -86,11 +86,10 @@ pipeline **默认不介入日常任务**：插件处于 `idle`，不重置、不
 
 - **动作**：
   1. 从 `review` 进入时宿主自动运行项目声明的 `门禁命令` 并把结果追加到 `## 执行记录`；失败则阻止 `advance`，修复后 `pipeline action="run"` 重跑。
-  2. 核对四项：验证证据 / 简化记录 / 双轴审查 / 计划状态 `- **状态**：已完成`。
+  2. 核对四项并**回填计划**：验证证据 / 简化记录 / 双轴审查 / 计划状态 `- **状态**：已完成`（先改状态、更新索引/进度/遗留项；被 git 跟踪的计划/报告随下一步一并精确提交，不要把回填留到提交之后）。
      - **过期保护**：门禁通过后再改代码（计划/报告除外），`advance` 会自动重跑门禁（或返回 `PIPELINE_FINISH_GATE_STALE`）；commit 本身不会使门禁结果过期（审查/门禁基准固定为解析后的 commit sha）。
-  3. 按内置提交规范提交：**Type 英文 + 中文 subject**，≤50（硬上限 72），**禁 emoji**，一个逻辑一个 commit，body 写 why；用 `git commit --only <精确 pathspec>`，**禁裸 `git add -A` / 裸 `git commit`**。
-  4. 回填计划状态/索引（按项目约定）；推送/发布不自动做（发布须用户点名）。
-  5. `pipeline action="advance"` → `done`。
+  3. 按内置提交规范提交：**Type 英文 + 中文 subject**，≤50（硬上限 72），**禁 emoji**，一个逻辑一个 commit，body 写 why；用 `git commit --only <精确 pathspec>`（含被跟踪的计划/报告文件），**禁裸 `git add -A` / 裸 `git commit`**；推送/发布不自动做（发布须用户点名）。
+  4. `pipeline action="advance"` → `done`。
 - **退出硬门**：四项齐全 + 门禁结果绿（或用户 override）。
 
 ## `pipeline` 工具速查
