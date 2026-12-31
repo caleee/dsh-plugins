@@ -6,7 +6,7 @@ import {
   addMarketVersion, bumpVersion, buildReleaseNotes, changelogHeadingCandidates, changelogHeadingFor,
   compareSemver, deterministicChangelogBody, emptyMarketIndex, ensureMarketPlugin, findChangelogSection,
   formatChangelogParts, formatCommitMessage, isDocsOnlyFile, latestReleasedVersion, loadConfig, parseChangelog,
-  parseCommitLog, pluginType, releasedVersionsFromTags, suggestedBump, tagCandidates, tagFor,
+  parseCommitLog, pluginType, isPrivatePlugin, releasedVersionsFromTags, suggestedBump, tagCandidates, tagFor,
   upsertReleaseSection, validateNextVersion,
 } from './lib.mjs'
 import { generatePlanWithLlm } from './llm.mjs'
@@ -136,7 +136,8 @@ test('pluginType classifies private: true as self-use and everything else as mar
   assert.equal(pluginType({ pkg: {} }), 'market')
   assert.equal(pluginType({ pkg: { private: false } }), 'market')
   assert.equal(pluginType({ pkg: { private: true } }), 'private')
-  assert.equal(pluginType({ private: true, pkg: {} }), 'private')
+  assert.equal(isPrivatePlugin({ pkg: { private: true } }), true)
+  assert.equal(isPrivatePlugin({ pkg: {} }), false)
   assert.equal(pluginType(null), 'market')
 })
 
@@ -152,6 +153,10 @@ test('releasedVersionsFromTags/latestReleasedVersion read canonical and legacy t
   assert.equal(latestReleasedVersion(config, '@caleee/dsh-pipeline', []), null)
   assert.equal(latestReleasedVersion(config, '@caleee/unknown', tags), null)
   assert.deepEqual(releasedVersionsFromTags(config, '@caleee/dsh-pipeline', tags.join('\n')).map((item) => item.version), ['0.2.2', '0.2.1', '0.2.0'])
+  const custom = { ...config, tagFormat: '{name}-v{version}', legacyTags: {} }
+  const customTags = ['@caleee/custom-v0.2.0', '@caleee/custom-v0.2.0-rc.1', '@caleee/custom-v0.1.0', 'v9.9.9']
+  assert.deepEqual(releasedVersionsFromTags(custom, '@caleee/custom', customTags).map((item) => item.version), ['0.2.0', '0.2.0-rc.1', '0.1.0'])
+  assert.equal(latestReleasedVersion(custom, '@caleee/custom', customTags), '0.2.0')
 })
 
 test('formatCommitMessage keeps subjects short/single-line/Chinese and rejects overlong templates', () => {

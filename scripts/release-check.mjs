@@ -7,20 +7,22 @@
  *   - market plugins (`private` not true): the plugin market index has an entry whose
  *     versions are valid/sorted and each version's git commit exists and carries the
  *     same package version/engines/name; the release tag points at that commit;
- *   - self-use plugins (`private: true`): symmetric tag/CHANGELOG/commit-package checks
- *     for every existing release tag, and the plugin must NOT appear in the market index;
+ *   - self-use plugins (`private: true`): symmetric tag/commit-package checks plus
+ *     CHANGELOG-at-tag-commit checks for every existing release tag, the release tag
+ *     must be a version-bump commit (anchor against moving a tag), and the plugin must
+ *     NOT appear in the market index;
  *   - the current tree version is released, or is a newer unreleased dev version
  *     (warning; error with --strict).
  *
  * Usage: node scripts/release-check.mjs [--strict] [--json]
  */
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   changelogHeadingCandidates, compareSemver, findChangelogSection, listPlugins, loadConfig,
-  pluginType, releasedVersionsFromTags, SEMVER, tagCandidates,
+  isPrivatePlugin, releasedVersionsFromTags, SEMVER, tagCandidates,
 } from './release/lib.mjs'
 
 const ROOT = process.env.RELEASE_ROOT ? resolve(process.env.RELEASE_ROOT) : resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -75,11 +77,15 @@ if (!config) {
   process.exit(1)
 }
 const changelog = (() => { try { return readFileSync(join(ROOT, config.changelog), 'utf8') } catch { err(`无法读取 ${config.changelog}`); return '' } })()
-const market = readJson(join(ROOT, config.marketIndex), config.marketIndex)
+const marketPath = join(ROOT, config.marketIndex)
+// The market index is required only when a market plugin exists; a self-use-only repo
+// can omit it entirely (self-use plugins must still not appear in it when present).
+const market = readJson(marketPath, config.marketIndex, { optional: true })
 const shallow = isShallow()
 const plugins = listPlugins(ROOT, config)
 
 if (plugins.length === 0) err('没有发现可发布插件（packages/* 含 dsh.bundle.patch）')
+if (plugins.some((plugin) => !isPrivatePlugin(plugin)) && !existsSync(marketPath)) err(`无法读取 ${config.marketIndex}`)
 if (market) {
   if (market.format !== 1) err(`${config.marketIndex} format 必须为 1`)
   if (!Array.isArray(market.plugins)) err(`${config.marketIndex} plugins 必须为数组`)
@@ -95,8 +101,8 @@ function findReleaseTag(name, version) {
 }
 
 for (const plugin of plugins) {
-  const type = pluginType(plugin)
-  const isPrivate = type === 'private'
+  const isPrivate = isPrivatePlugin(plugin)
+  const type = isPrivate ? 'private' : 'market'
   const pkg = plugin.pkg
   const info = { plugin: plugin.name, dir: plugin.dir, version: plugin.version, type, published: false, marketLatest: null, tag: null }
   pluginsInfo.push(info)
@@ -117,8 +123,10 @@ for (const plugin of plugins) {
     const released = releasedVersionsFromTags(config, plugin.name, tags)
     info.releasedVersions = released.map((item) => item.version)
     const currentTag = findReleaseTag(plugin.name, plugin.version)
-    if (!hasHeading) {
-      if (currentTag || strict) err(headingMissingMessage)
+    // Released versions are checked at their tag commit below (anchored); only an
+    // unreleased current version falls back to the HEAD CHANGELOG heading check.
+    if (!currentTag && !hasHeading) {
+      if (strict) err(headingMissingMessage)
       else warn(headingMissingMessage)
     }
     for (const { version: v, tag } of released) {
@@ -140,8 +148,29 @@ for (const plugin of plugins) {
           }
         } catch { err(`${plugin.name}@${v}: tag ${tag} 下的 package.json 无法解析`) }
       }
-      const cdHeading = findChangelogSection(changelog, changelogHeadingCandidates(config, plugin.name, v))
-      if (!cdHeading) err(`${plugin.name}@${v}: ${config.changelog} 缺少该版本的条目`)
+      // A self-use tag must sit on the commit that bumped the package version; this is
+      // the anchor that stops a release tag from being moved to a later same-version
+      // docs commit (self-use plugins have no market source.commit to pin them).
+      const parentSha = git(['rev-parse', '--verify', `${sha}^`])
+      if (parentSha) {
+        const parentRaw = git(['show', `${parentSha}:${plugin.dir}/package.json`])
+        if (parentRaw) {
+          try {
+            const previous = JSON.parse(parentRaw)
+            if (previous.version === v) {
+              err(`${plugin.name}@${v}: tag ${tag} 所在 commit 未变更包版本（父提交已是 ${v}），疑似移动 tag`)
+            }
+          } catch {}
+        }
+      }
+      // Changelog is anchored to the tag commit, not just the current HEAD.
+      const taggedChangelog = git(['show', `${sha}:${config.changelog}`])
+      if (!taggedChangelog) {
+        if (!shallow) err(`${plugin.name}@${v}: 无法读取 tag ${tag} 下的 ${config.changelog}`)
+      } else {
+        const cdHeading = findChangelogSection(taggedChangelog, changelogHeadingCandidates(config, plugin.name, v))
+        if (!cdHeading) err(`${plugin.name}@${v}: tag ${tag} 下的 ${config.changelog} 缺少该版本的条目`)
+      }
     }
     const latest = released[0]?.version ?? null
     info.latest = latest
@@ -263,9 +292,9 @@ for (const plugin of plugins) {
 if (jsonOut) {
   console.log(JSON.stringify({ ok: errors.length === 0, strict, plugins: pluginsInfo, errors, warnings }, null, 2))
 } else {
-  console.log(`release-check${strict ? ' (strict)' : ''}: ${plugins.map((p) => `${p.name}@${p.version}${pluginType(p) === 'private' ? ' [自用]' : ' [市场]'}`).join(', ') || '无插件'}`)
+  console.log(`release-check${strict ? ' (strict)' : ''}: ${plugins.map((p) => `${p.name}@${p.version}${isPrivatePlugin(p) ? ' [自用]' : ' [市场]'}`).join(', ') || '无插件'}`)
   for (const info of pluginsInfo) {
-    console.log(`  - ${info.plugin}: ${info.version}${info.published ? ' 已发布' : ' 未发布'}${info.marketLatest ? `（市场最新 ${info.marketLatest}）` : ''}${info.tag ? ` tag=${info.tag}` : ''}${info.type === 'private' ? ' [自用型，不进入市场]' : ''}`)
+    console.log(`  - ${info.plugin}: ${info.version}${info.published ? ' 已发布' : ' 未发布'}${info.marketLatest ? `（市场最新 ${info.marketLatest}）` : info.type === 'private' && info.latest ? `（最近已发布 ${info.latest}）` : ''}${info.tag ? ` tag=${info.tag}` : ''}${info.type === 'private' ? ' [自用型，不进入市场]' : ''}`)
   }
   for (const message of warnings) console.log(`  WARN  ${message}`)
   for (const message of errors) console.log(`  ERROR ${message}`)

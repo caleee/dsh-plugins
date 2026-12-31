@@ -5,8 +5,10 @@
 
 /**
  * Tools whose use marks the session as having done substantive work. Names follow the
- * DSH tool catalog (persistent bash/pwsh still register as bash/pwsh; terminal tools are
- * optional). Keep this list in sync with docs/DETAIL.md when DSH adds write/exec tools.
+ * DSH 0.4 tool catalog (persistent bash/pwsh still register as bash/pwsh; terminal,
+ * exec/write-stdin and code-execution tools are included; office render/convert tools
+ * are document helpers and intentionally excluded). Keep this list in sync with
+ * docs/DETAIL.md when DSH adds write/exec tools.
  */
 export const ACTION_TOOLS = new Set([
   'write',
@@ -15,8 +17,13 @@ export const ACTION_TOOLS = new Set([
   'str_replace_editor',
   'bash',
   'pwsh',
+  'exec_command',
+  'write_stdin',
+  'run_code',
+  'cua_run_code',
   'terminal_open',
   'terminal_send',
+  'terminal_signal',
 ])
 
 /** Textual hints that a tool call may have touched config or credentials. */

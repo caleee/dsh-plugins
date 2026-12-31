@@ -4,7 +4,7 @@ DeepSeek Harness（DSH）的 **brain-capture 提醒插件**：替代 Claude Code
 
 - **自用型插件**：`package.json` 设 `"private": true`，**不进入插件市场索引**（市场里查不到）；版本、CHANGELOG、tag、GitHub Release、tarball、发版自动化与 `release-check` 校验与市场型插件同等待遇。
 - **只提醒、不代写**：插件自己不写 inbox、不运行 brain CLI；是否投递由 agent 判断。
-- **零第三方依赖**：只依赖 DSH 官方 `@deepseek-ai/dsh-llm`（peer，`createUserMessage`）。
+- **零第三方依赖**：运行时只依赖 DSH 官方 `@deepseek-ai/dsh-llm`（peer，`createUserMessage`）；提醒文案会引导 agent 使用本机 brain CLI，但插件自身不执行、不依赖该可执行文件。
 
 要求：DSH `>=0.4.0-rc.2 <0.5.0`；Node `^24.22.3 || >=26.13.1`。
 
@@ -36,7 +36,7 @@ dsh --profile <profile> --dump-config | grep -n dsh-brain-capture
 
 | 时机 | 行为 |
 |---|---|
-| `tools/result` | 记录本会话是否用过写入/执行类工具（`write`、`edit`、`apply_patch`、`str_replace_editor`、`bash`、`pwsh`、`terminal_open`、`terminal_send`）；并检查**工具参数**与**结果文本块**是否命中配置/凭据特征（`.env`、`credentials`、`secret`、`token`、`password`、`passwd`、`id_rsa`、`.pem`、`api_key` 等） |
+| `tools/result` | 记录本会话是否用过写入/执行类工具（`write`、`edit`、`apply_patch`、`str_replace_editor`、`bash`、`pwsh`、`exec_command`、`write_stdin`、`run_code`、`cua_run_code`、`terminal_open`、`terminal_send`、`terminal_signal`）；并检查**工具参数**与**结果文本块**是否命中配置/凭据特征（`.env`、`credentials`、`secret`、`token`、`password`、`passwd`、`id_rsa`、`.pem`、`api_key` 等） |
 | `agent/turn-stopping` | 若本会话有工具动作且尚未提醒过，通过 `agent.steer(createUserMessage(...))` 注入提醒并让 driver 再跑一步；`source.kind = "brain-capture"` |
 
 提醒文案有两种：

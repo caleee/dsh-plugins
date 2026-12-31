@@ -16,6 +16,7 @@ user-invocable: true
 2. 确认发版对象与类型：`--plugin <package>`（如市场型 `@caleee/dsh-pipeline`、自用型 `@caleee/dsh-brain-capture`）；看 `package.json.private`：`true` → 自用型（跳过市场索引/市场提交），否则市场型；多插件仓库**一次发布一个插件**。
 3. 确认工作区干净、位于默认分支且与远端同步：`git status --porcelain` 为空；`git status -sb` 不落后；CI 绿。
 4. 确认要发布的变更都已提交（`release plan` 只统计自上个 tag 以来**触及插件目录**的提交；未提交的改动会被视为 dirty）。
+5. 检查 `CHANGELOG.md`：**`[Unreleased]` 只保留本次发布插件的条目**（发布脚本会整段搬入新版本，仓库级/其他插件条目放 `## [Repository]` 节或移出）；与 `plan.changelogBody` 对齐。
 
 ## 1. 生成发布计划（agent-LLM）
 
@@ -71,7 +72,7 @@ node scripts/release.mjs publish --plugin @caleee/dsh-pipeline --plan /tmp/relea
 发布完成后确认并汇报：
 
 ```sh
-pnpm release:check --strict        # 版本/CHANGELOG/tag/源 commit（市场型另校验市场索引；自用型确认不在市场）全一致
+pnpm release:check --strict        # 版本/CHANGELOG/tag/源 commit（市场型另校验市场索引；自用型校验 tag commit 内 CHANGELOG 与版本变更锚点，并确认不在市场）全一致
 gh release view "<tag>" --repo caleee/dsh-plugins
 git ls-remote origin "refs/tags/<tag>"
 ```
@@ -81,7 +82,7 @@ git ls-remote origin "refs/tags/<tag>"
 ## 发布脚本做了什么（顺序）
 
 1. 计算/加载计划（`--plan` 优先；否则调用 LLM 或确定性回退）。
-2. 应用：`packages/<dir>/package.json` version → `nextVersion`；`CHANGELOG.md` 写入 `## [<package>@<version>] - YYYY-MM-DD` 章节（若有手写的 `Unreleased` 内容则优先搬入）。
+2. 应用：`packages/<dir>/package.json` version → `nextVersion`；`CHANGELOG.md` 写入 `## [<package>@<version>] - YYYY-MM-DD` 章节（若有手写的 `[Unreleased]` 内容则优先整段搬入；因此 `[Unreleased]` 必须只含本次发布插件条目，仓库级变更放 `[Repository]` 节）。
 3. 提交 A（精确 pathspec：包清单 + CHANGELOG，subject `chore(release): 发布 <version>`，body 含插件名/版本；校验单行/中文/≤72）→ annotated tag `<package>@<version>`。
 4. **仅市场型**：更新 `market/index.json`（自动生成/刷新插件条目与 icon，versions 降序，`source.commit = A`）→ 提交 B（`chore(market): 发布 <version>`）；**自用型跳过此步**（无市场提交、`market/index.json` 不变）。
 5. `npm pack` 生成 tarball（仅 Release 附件/归档）+ SHA256；生成 release notes（安装段 + changelog；自用型注明不进市场、不含市场索引行）。
@@ -106,3 +107,4 @@ git ls-remote origin "refs/tags/<tag>"
 - 发布/推送必须在用户明确要求后进行；只读 `plan` 不在此限。
 - 不把 `release.config.json` 的 `legacyTags` 用于新版本（仅 0.2.0 → `v0.2.0` 历史兼容）。
 - 自用型插件（`private: true`）不得写入 `market/index.json`；不用 `private` 标记市场型插件。
+- 不把仓库级/其他插件条目混入 `[Unreleased]`（发布时会被整段搬入当前插件版本）。

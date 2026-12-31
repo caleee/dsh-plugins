@@ -8,8 +8,9 @@
  *            OpenAI-compatible LLM endpoint (default: local magpie gateway); on any
  *            LLM failure it falls back to the deterministic plan and says so.
  *   publish  Execute the release: bump version, insert CHANGELOG section, commit,
- *            tag, update market/index.json, push main+tag, build tarball, create the
- *            GitHub Release, then run the strict consistency check.
+ *            tag, update market/index.json for market plugins (self-use plugins with
+ *            package.json private: true skip the market), push main+tag, build
+ *            tarball, create the GitHub Release, then run the strict consistency check.
  *
  * Typical agent-driven flow:
  *   node scripts/release.mjs plan --plugin @caleee/dsh-pipeline --llm --json > plan.json
@@ -28,8 +29,8 @@ import { fileURLToPath } from 'node:url'
 import {
   addMarketVersion, bumpVersion, buildReleaseNotes, changelogHeadingFor, deterministicChangelogBody,
   emptyMarketIndex, ensureMarketPlugin, formatCommitMessage, loadConfig,
-  findChangelogSection, changelogHeadingCandidates, latestReleasedVersion, parseCommitLog, pickPlugin, listPlugins,
-  pluginType, releasedVersionsFromTags, releaseTitle, suggestedBump, tagFor, tagCandidates, normalizeVersion, compareSemver, SEMVER,
+  findChangelogSection, changelogHeadingCandidates, isPrivatePlugin, parseCommitLog, pickPlugin, listPlugins,
+  releasedVersionsFromTags, releaseTitle, suggestedBump, tagFor, tagCandidates, normalizeVersion, compareSemver, SEMVER,
   upsertReleaseSection, validateNextVersion,
 } from './release/lib.mjs'
 import { generatePlanWithLlm } from './release/llm.mjs'
@@ -43,7 +44,7 @@ const USAGE = `用法:
 plan:  --json 打印计划 JSON；--out <file> 另外写入文件（可与 --json 同用）。--llm 与 --notes-file 互斥。
 publish: 总是输出 JSON；--plan 与 --llm / --notes-file 互斥（计划文件已含版本与文案，直接编辑 plan.changelogBody）。
          可选：--force 在无相关变更时仍发布；--date YYYY-MM-DD 指定 CHANGELOG 日期；--title <title> 指定 Release 标题；--keep-temp 保留临时目录。
-         发布前检查：干净工作区、在默认分支（CI Action 除外）、nextVersion > 当前版本且 > 市场最新、目标 tag 不存在。
+         发布前检查：干净工作区、在默认分支（CI Action 除外）、nextVersion > 当前版本且 > 已发布最新（市场型：市场最新；自用型：最近 release tag）、目标 tag 不存在。
          插件类型：package.json 未设 private → 市场型（写 market/index.json）；private: true → 自用型（不进入市场，其余流程相同）。
 环境变量（LLM，固定接口）: RELEASE_LLM_API_BASE / RELEASE_LLM_API_KEY / RELEASE_LLM_MODEL
   （默认端点/模型见 release.config.json 的 llm.defaultApiBase/defaultModel；Action 中用 Variables 配 BASE/MODEL、Secrets 配 KEY）
@@ -172,27 +173,13 @@ function loadMarketIndex(config) {
 }
 
 function baseTagFor(config, name, version) {
-  for (const tag of tagCandidates(config, name, version)) {
-    if (gitOut(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])) return tag
-  }
-  // Package version may already be bumped ahead of the last release: fall back to the newest
-  // canonical tag for this plugin, then the newest configured legacy tag.
-  const prefix = `${name}@`
-  const canonical = gitOut(['tag', '--list', `${prefix}*`]).split(/\r?\n/).filter(Boolean)
-    .map((tag) => ({ tag, version: tag.slice(prefix.length) }))
-    .filter(({ version: v }) => SEMVER.test(v))
-    .sort((a, b) => compareSemver(b.version, a.version))
-  for (const { tag } of canonical) {
-    if (gitOut(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])) return tag
-  }
-  const legacy = Object.entries(config.legacyTags?.[name] || {})
-    .map(([v, tag]) => ({ tag, version: v }))
-    .filter(({ version: v }) => SEMVER.test(v))
-    .sort((a, b) => compareSemver(b.version, a.version))
-  for (const { tag } of legacy) {
-    if (gitOut(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])) return tag
-  }
-  return null
+  const tags = gitOut(['tag', '--list']).split(/\r?\n/).filter(Boolean)
+  // Prefer the tag matching the current package version (canonical, then legacy).
+  const current = tagCandidates(config, name, version).find((tag) => tags.includes(tag))
+  if (current) return current
+  // Package version may already be bumped ahead of the last release: fall back to the
+  // newest release tag, parsed through config.tagFormat + legacyTags.
+  return releasedVersionsFromTags(config, name, tags)[0]?.tag ?? null
 }
 
 function commitsSince(plugin, baseTag) {
@@ -208,10 +195,10 @@ async function makePlan(opts, config, plugin) {
     throw new Error('--llm 与 --notes-file 不能同时使用：notes 已提供变更文案，无需再调用 LLM（二选一）')
   }
   const currentVersion = plugin.version
-  const isPrivate = pluginType(plugin) === 'private'
+  const isPrivate = isPrivatePlugin(plugin)
   const marketBefore = isPrivate ? null : loadMarketIndex(config)
   const marketLatest = isPrivate ? null : marketBefore.plugins?.find((entry) => entry?.name === plugin.name)?.versions?.[0]?.version ?? null
-  const releasedTags = releasedVersionsFromTags(config, plugin.name, gitOut(['tag', '--list']))
+  const releasedTags = isPrivate ? releasedVersionsFromTags(config, plugin.name, gitOut(['tag', '--list'])) : []
   const latestRelease = releasedTags[0]?.version ?? null
   const latestTag = releasedTags[0]?.tag ?? null
   const baseTag = baseTagFor(config, plugin.name, currentVersion)
@@ -279,8 +266,7 @@ async function makePlan(opts, config, plugin) {
     bump,
     tag,
     marketLatest,
-    latestRelease,
-    latestTag,
+    ...(isPrivate ? { latestRelease, latestTag } : {}),
     baseTag,
     upToDate,
     dirty: dirty !== '',
@@ -329,7 +315,7 @@ function loadPlanFile(file, plugin) {
 async function cmdPublish(opts, config) {
   const plugins = listPlugins(ROOT, config)
   const plugin = pickPlugin(plugins, opts.plugin)
-  const isPrivate = pluginType(plugin) === 'private'
+  const isPrivate = isPrivatePlugin(plugin)
   if (opts.plan && opts.llm) throw new Error('--plan 与 --llm 不能同时使用：计划文件已含版本与文案，不再调用 LLM')
   if (opts.plan && opts.notesFile) throw new Error('--plan 与 --notes-file 不能同时使用：请直接修改计划文件的 changelogBody（二选一）')
   let plan
@@ -362,11 +348,11 @@ async function cmdPublish(opts, config) {
     throw new Error(`自用型插件 ${plugin.name}（private: true）不应出现在 ${config.marketIndex}；请先从市场索引移除`)
   }
   const marketLatest = isPrivate ? null : marketCurrent.plugins?.find((entry) => entry?.name === plugin.name)?.versions?.[0]?.version ?? null
-  const latestTag = isPrivate ? latestReleasedVersion(config, plugin.name, gitOut(['tag', '--list'])) : null
+  const latestRelease = isPrivate ? releasedVersionsFromTags(config, plugin.name, gitOut(['tag', '--list']))[0]?.version ?? null : null
   const nextVersion = validateNextVersion({
     currentVersion: plugin.version,
     nextVersion: plan.nextVersion,
-    marketLatest: isPrivate ? latestTag : marketLatest,
+    marketLatest: isPrivate ? latestRelease : marketLatest,
     latestLabel: isPrivate ? '最近已发布版本' : '市场最新版本',
   })
   const tag = tagFor(config, plugin.name, nextVersion)

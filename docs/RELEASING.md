@@ -16,7 +16,7 @@
 - **单包单一真源**：每个插件自己的 `packages/<dir>/package.json` 的 `version`（`<dir>` 是插件目录名，如 `dsh-pipeline`；`<package>` 是 scoped 包名，如 `@caleee/dsh-pipeline`；`<profile>` 是 DSH profile）。`CHANGELOG.md`、Git tag、GitHub Release、市场型插件的 `market/index.json` 均引用它，由 `pnpm release:check` 校验一致。
 - **兼容性范围不是版本号**：`engines.dsh` 声明可运行的 DSH 版本范围（当前 `>=0.4.0-rc.2 <0.5.0`），`peerDependencies` 的官方 DSH 包保持同范围；`engines.node` 与 DSH 对齐。**不写 `workspace:`**。
 - **Tag 约定（多插件）**：`<package>@<version>`（例如 `@caleee/dsh-pipeline@0.2.1`、`@caleee/dsh-brain-capture@0.1.0`）；两类插件都用 canonical tag，annotated tag 的 message 模板在 `release.config.json#tagMessage`（默认 `{tag} — 发布 {name} {version}`，支持 `{tag}`/`{name}`/`{version}`；由 `scripts/release.mjs` 的 `git tag -a <tag> -m` 消费）。历史 `v0.2.0` 保留为 legacy，通过 `release.config.json` 的 `legacyTags` 映射；新版本一律用 canonical tag。
-- **CHANGELOG 标题**：新版本用 `## [<package>@<version>] - YYYY-MM-DD`；历史 0.2.0 的 `## [0.2.0]` 通过 `legacyChangelogHeadings` 兼容。`Unreleased` 中手写的内容会在发布时优先被搬入新版本。
+- **CHANGELOG 标题**：新版本用 `## [<package>@<version>] - YYYY-MM-DD`；历史 0.2.0 的 `## [0.2.0]` 通过 `legacyChangelogHeadings` 兼容。`[Unreleased]` 是发布脚本优先搬入新版本的唯一区块；**多插件仓库中 `[Unreleased]` 只放即将发布的那一个插件的条目**（整段会被搬入），仓库级/发版工具/文档口径等不归属单个插件的变更放在 `## [Repository] - YYYY-MM-DD` 节（脚本不会搬入）。
 - **市场索引（仅市场型）**：`market/index.json`（format 1，Git source）。每个市场型插件的显示元数据（title/description/icon/author/homepage/repository）自动从包内 `locale`、`icon`、`package.json` 生成/刷新；`versions[]` 按 SemVer 降序，`source.commit` 固定为该版本的 release commit（tag 指向它），`engines.dsh` 与包一致。**自用型插件（`private: true`）不得出现在 `market/index.json`**；`release.mjs publish` 与 `release-check` 都会强制这一点。
 - **GitHub Release（两类都创建）**：每个 tag 一个 Release；notes 来自脚本生成的 Release notes（安装段 + 对应 CHANGELOG 正文）；市场型 notes 含市场索引行，自用型 notes 标注“自用型插件（不进入插件市场索引）”；附件是 `npm pack` 的 tarball（仅归档/离线安装用，不是 npm 发布）。
 - **版本单调性**：`nextVersion` 必须 `> 当前包版本`；市场型还必须 `> 市场最新版本`；自用型还必须 `> 最近已发布 tag 版本`（仓库无对应市场条目，用 tag 当已发布版本真源）。
@@ -30,7 +30,7 @@
 | [`scripts/release.mjs`](../scripts/release.mjs) | `plan`（LLM 或确定性生成版本/CHANGELOG 计划，输出 `type`）与 `publish`（执行完整发布；市场型写市场索引，自用型跳过）CLI |
 | [`scripts/release/lib.mjs`](../scripts/release/lib.mjs) + `lib.test.mjs` | 纯函数（SemVer、CHANGELOG、市场索引、类型判定、tag 解析、提交解析、Release notes）与单测 |
 | [`scripts/release/llm.mjs`](../scripts/release/llm.mjs) | OpenAI 兼容 `/chat/completions` 调用（默认本机 magpie 网关）；严格 JSON 输出；失败回退 |
-| [`scripts/release-check.mjs`](../scripts/release-check.mjs) | 多插件版本一致性门禁（市场型校验市场+tag；自用型对称校验 tag/CHANGELOG/commit 且禁止进市场；`--strict` 要求当前版本已发布）；CI 执行 |
+| [`scripts/release-check.mjs`](../scripts/release-check.mjs) | 多插件版本一致性门禁（市场型校验市场+tag+commit；自用型校验 tag commit 内包信息与 CHANGELOG、版本变更锚点且禁止进市场；`--strict` 要求当前版本已发布）；CI 执行 |
 | [`.github/actions/release/action.yml`](../.github/actions/release/action.yml) | 可复用 composite Action：安装 → pre-release checks（`pnpm test` / `pnpm pack:check` / `pnpm release:check`）→ `scripts/release.mjs publish` |
 | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | `workflow_dispatch` 发版入口（Agent/human 触发；两类插件共用） |
 | [`.dsh/skills/dsh-plugin-release/SKILL.md`](../.dsh/skills/dsh-plugin-release/SKILL.md) | agent 发版 SOP（LLM 计划→审核→发布→校验） |
@@ -41,6 +41,7 @@
 > 只有用户明确要求发版/升级市场版本时才执行 push/tag/Release；只读 `plan` 可随时预览。完整步骤见 `dsh-plugin-release` skill。
 
 1. **前置**：工作区干净、在 `main`、与远端同步、CI 绿；要发布的改动已提交（`plan` 只统计自上个 tag 以来触及插件目录的提交）。
+   - **CHANGELOG 作用域**：`[Unreleased]` 只保留本次发布插件的条目（与 `plan.changelogBody` 对齐）；仓库级变更放 `[Repository]` 节，避免被整段搬进插件版本。
 2. **LLM 生成计划**：
    ```sh
    node scripts/release.mjs plan --plugin @caleee/dsh-pipeline --llm --json > /tmp/release-plan.json
@@ -65,7 +66,7 @@
    - Workflow 输入：`plugin`（必填，市场型/自用型均可）、`bump`（`auto|patch|minor|major`，表单默认 `auto`；`version` 为空时用）、`version`（可选，覆盖 bump）、`notes`（agent-LLM 审核后的 changelog/notes 正文）、`use_llm`（true 时由 Action 自身调 LLM，需配置 `RELEASE_LLM_*`；失败回退确定性）、`dry_run`。**二选一：`notes`（agent 审核后的变更文案）或 `use_llm=true`（Action 自调 LLM）**；两者同时提供时 Action 在预检前直接拒绝（不进入预检、不会产生任何提交）。
    - 也可本机执行：`node scripts/release.mjs publish --plugin @caleee/dsh-pipeline --plan /tmp/release-plan.json`（或 `--version --notes-file`；`--dry-run` 仅预览；自用型换成对应 `--plugin` 与计划文件）。
 5. **发布脚本执行顺序**：
-   1. `packages/<dir>/package.json` version → next；`CHANGELOG.md` 插入新版本章节（Unreleased 手写内容优先）；
+1. `packages/<dir>/package.json` version → next；`CHANGELOG.md` 插入新版本章节（Unreleased 手写内容优先）；
    2. commit A（精确 pathspec：包清单 + CHANGELOG，subject `chore(release): 发布 <version>`，body 含插件名/版本）→ annotated tag `<package>@<version>`；
    3. **仅市场型**：更新 `market/index.json`（自动生成/刷新插件条目与 icon，追加版本，`source.commit=A`）→ commit B（`chore(market): 发布 <version>`）；**自用型跳过本步**（无市场提交、`market/index.json` 不变）；
    4. `npm pack` tarball + SHA256、生成 Release notes（按类型：自用型不含市场索引行）；
@@ -88,6 +89,7 @@
 - **一次发布一个插件**：`--plugin <package>`；各插件独立版本、独立 tag（`<package>@<version>`）、市场型独立市场 `plugins[]` 条目与 `versions[]`；自用型没有市场条目。
 - 市场条目自动生成（仅市场型）：title/description 来自 `locale/{en,zh}.json`，icon 来自 `package.json#icon`（内联 data URL，≤32 KiB），author/homepage/repository 来自包元数据；分类/标签在 `release.config.json` 的 `market.plugins` 补充（可选）。自用型同样保留 locale/icon/README/DETAIL（与市场型同规格），只是不消费进市场索引。
 - 提交 A 只改该插件的 `package.json` 与 `CHANGELOG.md`；市场型额外有提交 B（只改 `market/index.json`）；自用型没有提交 B。
+- **CHANGELOG 作用域**：`[Unreleased]` 只放本次发布插件的条目（发布时整段搬入该版本）；仓库级变更放 `## [Repository] - YYYY-MM-DD` 节；发布前用 `plan` 的 `changelogBody` 或 `git diff` 核对，不要把仓库级/其他插件条目混入 `[Unreleased]`。
 - 首次发布：无历史 tag，`plan` 读取该插件目录全部提交（最多 100 条）；新插件 `package.json` 初始版本写 `0.0.0`，首次用 `--bump minor`（→ `0.1.0`）或 `--version <高于当前>`。
 - 变更只影响一个插件时，其他插件不会被 bump；`release-check` 对未发布的新插件/新版本只 warning（`--strict` 报错）。
 
@@ -95,7 +97,7 @@
 
 对每个插件（两类共同）：
 
-- 包 `version` 合法 SemVer、有 `engines.dsh`、`CHANGELOG.md` 有当前版本章节（canonical 或 legacy）；
+- 包 `version` 合法 SemVer、有 `engines.dsh`、`CHANGELOG.md` 有当前版本章节（canonical 或 legacy；自用型已发布版本还校验 tag commit 内的章节）；
 - 当前版本已发布（有 canonical/legacy release tag 且内容一致）→ 通过；更新但未发布 → 默认 warning，`--strict` error；低于已发布最新版本 → error；未发布新插件（如 `0.0.0`）默认 warning，`--strict` error（首次发布后通过）。
 
 市场型额外：
@@ -106,9 +108,10 @@
 自用型额外：
 
 - **不得出现在 `market/index.json`**（出现即 error，防止“自用变市场”或市场泄漏）；
-- 对每个已存在的 release tag（canonical 或配置的 legacy）对称校验：tag 指向 commit 下 `package.json` 的 `name/version` 与 tag 版本一致（当前版本还校验 `engines.dsh` 与当前包一致），且 `CHANGELOG.md` 有该版本章节；
-- 当前版本必须有对应 release tag（`--strict` 强制；非 strict 未发布仅 warning）；
+- 对每个已存在的 release tag（canonical 或配置的 legacy）校验：tag 指向 commit 下 `package.json` 的 `name/version` 与 tag 版本一致（当前版本还校验 `engines.dsh` 与当前包一致）；tag commit 内的 `CHANGELOG.md`（不是只在 HEAD 查）有该版本章节；tag 必须位于版本变更提交（父提交包版本不同于该版本），防止把 tag 移到后续同版本 docs commit；
+- 当前版本必须有对应 release tag（`--strict` 强制；非 strict 未发布仅 warning）；未发布时 HEAD 的 `CHANGELOG.md` 需有该版本章节（非 strict 仅 warning）；
 - 版本单调性以最近 release tag 为已发布最新版本（无市场索引可参照）。
+- 只有自用型插件的仓库可以没有 `market/index.json`；含市场型插件时仍强制要求市场索引存在。
 
 CI：`pnpm test`（包测试 + 发布脚本单测）、`pnpm pack:check`（所有包 `npm pack --dry-run`）、`pnpm release:check`；`actions/checkout` 用 `fetch-depth: 0` 以读取全部 tag/历史。
 Action 自检：`release.yml` 的 composite action 在发布前运行 `pnpm test`、`pnpm pack:check`、`pnpm release:check`，发布后脚本再跑 `release:check --strict`；用 `GITHUB_TOKEN` 推送的 bot 提交不会再触发 `ci.yml`（GitHub 防递归规则），因此发布 workflow 的自检即发布门禁。

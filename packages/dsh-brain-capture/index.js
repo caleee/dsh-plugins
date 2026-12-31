@@ -42,7 +42,7 @@ function resolveOptions(config) {
 
 export function apply(ctx, config = {}) {
   const { brainRoot, markDir, maxAgeMs } = resolveOptions(config)
-  /** @type {WeakMap<object, { acted: boolean, config: boolean, reminded: boolean }>} */
+  /** @type {WeakMap<object, { acted: boolean, sensitive: boolean, reminded: boolean }>} */
   const state = new WeakMap()
   let swept = false
 
@@ -53,7 +53,7 @@ export function apply(ctx, config = {}) {
   const stateFor = (session) => {
     let current = state.get(session)
     if (!current) {
-      current = { acted: false, config: false, reminded: false }
+      current = { acted: false, sensitive: false, reminded: false }
       state.set(session, current)
     }
     return current
@@ -79,7 +79,7 @@ export function apply(ctx, config = {}) {
       if (!session) return
       const current = stateFor(session)
       if (isActionTool(exec?.name)) current.acted = true
-      if (!current.config && configTouched(exec?.arguments, result)) current.config = true
+      if (!current.sensitive && configTouched(exec?.arguments, result)) current.sensitive = true
     } catch (err) {
       warn(`tools/result failed: ${String(err)}`)
     }
@@ -112,7 +112,7 @@ export function apply(ctx, config = {}) {
       }
       try {
         agent.steer(createUserMessage({
-          content: [{ type: 'text', text: reminderText(current.config ? 'config' : 'action', brainRoot) }],
+          content: [{ type: 'text', text: reminderText(current.sensitive ? 'config' : 'action', brainRoot) }],
           source: { kind: 'brain-capture' },
         }))
         current.reminded = true

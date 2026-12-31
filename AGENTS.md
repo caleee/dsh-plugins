@@ -6,7 +6,7 @@
 
 - **Node ESM + pnpm workspace**：包在 `packages/*`；改包后跑 `pnpm install` 更新 lockfile。
 - **门禁**：`pnpm test`（包测试 + 发布脚本测试）必须全绿；改动后跑 `pnpm pack:check`；发版相关改动跑 `pnpm release:check`。
-- **运行时依赖边界**：插件只依赖 DSH 官方 base 服务与官方 peer 包（`dsh-pipeline` 用 `@deepseek-ai/dsh-tools`；`dsh-brain-capture` 用 `@deepseek-ai/dsh-llm`）；**不依赖**第三方插件（dsh-grill / sonata / mattpocock-skills-dsh 等）或本机 skills，也不调用 human slash 命令；功能全部内置于 `packages/`。
+- **运行时依赖边界**：插件只依赖 DSH 官方 base 服务与官方 peer 包（`dsh-pipeline` 用 `@deepseek-ai/dsh-tools`；`dsh-brain-capture` 用 `@deepseek-ai/dsh-llm`）；**不依赖**第三方插件（dsh-grill / sonata / mattpocock-skills-dsh 等）或本机 skills，也不调用 human slash 命令；功能全部内置于 `packages/`。自用型插件可按设计在提醒文案中引导 agent 使用本机工具链（如 `dsh-brain-capture` 引导 brain CLI；插件自身不加载 skills、不执行/不依赖该二进制）；市场型插件保持零本机依赖。
 - **测试**：每个包 `node --test`；纯函数在 `lib.js`，接线在 `index.js`；插件级测试用 mock ctx（见 `tests/`）。
 - **文档**：包内 `README.md`（安装/类型/行为/配置）、`docs/DETAIL.md`、`locale/{en,zh}.json`（两类同规格）；跨仓文档同步仅在 M12 进行。
 - **本地痕迹**：`.agents/`（计划、审查、调研）不入仓；`.gitignore` 已忽略。计划落 `.agents/plans/<slug>/NN-*.md`，审查报告落 `.agents/reviews/`。

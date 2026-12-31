@@ -33,7 +33,7 @@
 
 - 无需手改 `pnpm-workspace.yaml`（`packages/*` 已覆盖）；在仓库根 `pnpm install` 更新 lockfile。
 - `pnpm test` 运行全部包测试 + 发布脚本测试；`pnpm pack:check` 对**所有包**执行 `npm pack --dry-run`；`pnpm release:check` 发现并校验所有插件（市场型 + 自用型）。
-- 在 `CHANGELOG.md` 增加 **`## [<package>@<version>] - YYYY-MM-DD`** 章节（或先写 `## [Unreleased]`，发布脚本会搬入）。
+- 在 `CHANGELOG.md` 增加 **`## [<package>@<version>] - YYYY-MM-DD`** 章节（或先写 `## [Unreleased]`，发布脚本会把整段搬入）。**`[Unreleased]` 只放即将发布的那一个插件的条目**；仓库级/发版工具类变更放 `## [Repository] - YYYY-MM-DD` 节，避免被误搬进插件版本。
 - 市场型可在 `release.config.json` 的 `market.plugins` 补充分类/标签（可选；默认用 `market.defaultCategory` 与空标签）；市场条目的展示元数据（title/description/icon/author/homepage/repository）**自动从包内 locale/icon/package.json 生成/刷新**。自用型不写 `market.plugins`、不生成市场条目。
 - 自用型不要出现在 `market/index.json`；`release.mjs publish` 与 `release-check` 都会拒绝（防止市场泄漏）。
 

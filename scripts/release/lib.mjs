@@ -94,7 +94,6 @@ export function listPlugins(root, config) {
       name: pkg.name,
       version: pkg.version,
       pkg,
-      private: pkg.private === true,
       absDir,
       dir: `${config.pluginsDir}/${entry.name}`,
     })
@@ -106,13 +105,12 @@ export function listPlugins(root, config) {
  * Plugin distribution class. `private: true` means self-use: it still gets
  * SemVer/CHANGELOG/tag/GitHub Release validation, but never enters the market index.
  */
-export function pluginType(plugin) {
-  const isPrivate = typeof plugin?.private === 'boolean' ? plugin.private : plugin?.pkg?.private === true
-  return isPrivate ? 'private' : 'market'
+export function isPrivatePlugin(plugin) {
+  return plugin?.pkg?.private === true
 }
 
-export function isPrivatePlugin(plugin) {
-  return pluginType(plugin) === 'private'
+export function pluginType(plugin) {
+  return isPrivatePlugin(plugin) ? 'private' : 'market'
 }
 
 export function pickPlugin(plugins, wanted) {

@@ -12,7 +12,7 @@ brain 是跨项目知识库，线索需要在任务结束前回流；但每个�
 
 | 情形 | 提醒 |
 |---|---|
-| 本会话调用过 `write`/`edit`/`apply_patch`/`str_replace_editor`/`bash`/`pwsh`/`terminal_open`/`terminal_send`，且参数或结果文本块未命中配置/凭据特征 | 普通动作文案：按三分法判断后运行 `brain inbox add ...` |
+| 本会话调用过 `write`/`edit`/`apply_patch`/`str_replace_editor`/`bash`/`pwsh`/`exec_command`/`write_stdin`/`run_code`/`cua_run_code`/`terminal_open`/`terminal_send`/`terminal_signal`，且参数或结果文本块未命中配置/凭据特征 | 普通动作文案：按三分法判断后运行 `brain inbox add ...` |
 | 同上，且参数或结果文本块命中 `.env`、`credentials`、`secret`、`token`、`password`、`passwd`、`id_rsa`、`.pem`、`api_key` 等特征 | 配置/凭据文案：先直接运行 `brain center intake <path>`，其余可沉淀物再按三分法投 inbox |
 
 > 命中判定只针对工具参数与结果文本块（`result.content[].text`）；聊天正文、图片等非文本块不参与判定。
@@ -43,7 +43,7 @@ brain 是跨项目知识库，线索需要在任务结束前回流；但每个�
 ## 兼容性与限制
 
 - DSH `>=0.4.0-rc.2 <0.5.0`，Node `^24.22.3 || >=26.13.1`；依赖 `@deepseek-ai/dsh-llm`（peer）。
-- 工具名单按 DSH 工具目录维护；DSH 新增写入/执行类工具时需同步 `lib.js` 的 `ACTION_TOOLS`（`tests/lib.test.mjs` 固定当前名单）。
+- 工具名单按 DSH 0.4 工具目录维护（写入/执行/终端控制类；office 渲染/转换类文档工具不纳入）；DSH 新增写入/执行类工具时需同步 `lib.js` 的 `ACTION_TOOLS`（`tests/lib.test.mjs` 固定当前名单）。
 - 会话级语义：一个长 session 内只在首次有动作的回合提醒一次；若首次提醒后用户继续做新的实质工作，不会再次提醒（与 CC 版会话级节流一致）。
 - 不保证提醒被模型采纳；是否投递、投什么由 agent 按 brain skill 判定。
 - `source.kind = "brain-capture"` 是 merge-extensible 的未知 kind，宿主按未知来源透传；纯 JS 插件不声明 TS 类型合并。

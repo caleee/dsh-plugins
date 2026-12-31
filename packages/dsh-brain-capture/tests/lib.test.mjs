@@ -5,7 +5,11 @@ import {
 } from '../lib.js'
 
 test('isActionTool recognizes write/exec tools and ignores read-only tools', () => {
-  for (const name of ['write', 'edit', 'apply_patch', 'str_replace_editor', 'bash', 'pwsh', 'terminal_open', 'terminal_send']) {
+  for (const name of [
+    'write', 'edit', 'apply_patch', 'str_replace_editor', 'bash', 'pwsh',
+    'exec_command', 'write_stdin', 'run_code', 'cua_run_code',
+    'terminal_open', 'terminal_send', 'terminal_signal',
+  ]) {
     assert.equal(isActionTool(name), true, name)
     assert.ok(ACTION_TOOLS.has(name))
   }

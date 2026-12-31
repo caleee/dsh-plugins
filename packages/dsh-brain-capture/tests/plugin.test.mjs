@@ -73,6 +73,14 @@ test('an action tool yields one reminder per session, creates the marker and ste
   await h.stop()
   assert.equal(h.steered.length, 1)
   assert.equal(h.warnings.length, 0)
+
+  // DSH 0.4 code-execution tools are action tools too.
+  const exec = createHarness({ sessionId: 'session-exec' })
+  t.after(exec.cleanup)
+  exec.tool('cua_run_code', { code: 'return 1' })
+  await exec.stop()
+  assert.equal(exec.steered.length, 1)
+  assert.match(textOf(exec.steered[0]), /^\[brain-capture\] 本轮有实质工具动作/)
 })
 
 test('config/credential hints in arguments or result text select the intake reminder', async (t) => {

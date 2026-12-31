@@ -494,6 +494,12 @@ test('release-check: self-use plugin passes strict with tag+changelog, stays out
   assert.notEqual(r.status, 0)
   out = parseJsonOutput(r)
   assert.ok(out.errors.some((e) => /@caleee\/internal-demo@0\.1\.0 尚未发布/.test(e)))
+  // A tag whose commit has no matching CHANGELOG section is rejected at the tag anchor.
+  git(pending.root, 'tag', '-a', '@caleee/internal-demo@0.1.0', '-m', 'tag without changelog')
+  r = pending.check(['--strict', '--json'])
+  assert.notEqual(r.status, 0)
+  out = parseJsonOutput(r)
+  assert.ok(out.errors.some((e) => /tag @caleee\/internal-demo@0\.1\.0 下的 CHANGELOG\.md 缺少该版本的条目/.test(e)))
 
   // Self-use plugins must never leak into the market index.
   const leaked = makeRepo({ released: true })
@@ -524,6 +530,21 @@ test('release-check: self-use plugin passes strict with tag+changelog, stays out
   assert.notEqual(r.status, 0)
   out = parseJsonOutput(r)
   assert.ok(out.errors.some((e) => /tag @caleee\/internal-demo@0\.1\.0 下的包版本是 0\.2\.0/.test(e)))
+
+  // engines.dsh in the tagged package must match the current package.
+  const engines = makeRepo({ released: true })
+  t.after(engines.cleanup)
+  addPrivatePlugin(engines, { released: true })
+  const enginesPath = join(engines.root, 'packages/internal-demo/package.json')
+  const enginesPkg = JSON.parse(readFileSync(enginesPath, 'utf8'))
+  enginesPkg.engines.dsh = '>=0.5.0 <0.6.0'
+  writeFileSync(enginesPath, JSON.stringify(enginesPkg, null, 2) + '\n')
+  git(engines.root, 'add', '--', 'packages/internal-demo/package.json')
+  git(engines.root, 'commit', '-q', '-m', 'chore: 修改 engines 用于测试')
+  r = engines.check(['--strict', '--json'])
+  assert.notEqual(r.status, 0)
+  out = parseJsonOutput(r)
+  assert.ok(out.errors.some((e) => /tag @caleee\/internal-demo@0\.1\.0 下 engines\.dsh .* 与当前包不一致/.test(e)))
 })
 
 test('CLI publish self-use end-to-end: no market update or commit; strict check passes', (t) => {
@@ -571,6 +592,31 @@ test('CLI publish self-use end-to-end: no market update or commit; strict check 
   assert.equal(plan.latestRelease, '0.1.1')
   assert.equal(plan.latestTag, '@caleee/internal-demo@0.1.1')
   assert.equal(plan.nextVersion, '0.1.2')
+
+  // Moving the release tag to a later same-version docs commit is rejected by the bump anchor.
+  repo.commit('docs: 发布后的文档变更', { 'packages/internal-demo/README.md': '# internal\n\nAfter release.\n' })
+  git(repo.root, 'tag', '-f', '@caleee/internal-demo@0.1.1', 'HEAD')
+  const moved = repo.check(['--strict', '--json'])
+  assert.notEqual(moved.status, 0)
+  const movedOut = parseJsonOutput(moved)
+  assert.ok(movedOut.errors.some((e) => /tag @caleee\/internal-demo@0\.1\.1 所在 commit 未变更包版本/.test(e)))
+})
+
+test('release-check: a self-use-only repo may omit market/index.json entirely', (t) => {
+  const repo = makeRepo({ released: true })
+  t.after(repo.cleanup)
+  addPrivatePlugin(repo, { released: true })
+  rmSync(join(repo.root, 'packages/demo'), { recursive: true, force: true })
+  rmSync(join(repo.root, 'market/index.json'), { force: true })
+  git(repo.root, 'add', '--', 'packages/demo', 'market/index.json')
+  git(repo.root, 'commit', '-q', '-m', 'chore: 仅保留自用插件与无市场索引')
+  const r = repo.check(['--strict', '--json'])
+  assert.equal(r.status, 0, r.stdout)
+  const out = parseJsonOutput(r)
+  assert.equal(out.ok, true)
+  assert.equal(out.plugins.length, 1)
+  assert.equal(out.plugins[0].type, 'private')
+  assert.equal(out.plugins[0].published, true)
 })
 
 test('CLI guards: self-use publish rejects market leakage and plan enforces the latest release tag', (t) => {
