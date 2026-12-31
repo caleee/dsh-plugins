@@ -171,6 +171,9 @@ async function makePlan(opts, config, plugin) {
   const currentVersion = plugin.version
   const baseTag = baseTagFor(config, plugin.name, currentVersion)
   const commits = commitsSince(plugin, baseTag)
+  const changedFiles = baseTag
+    ? gitOut(['diff', '--name-only', `${baseTag}..HEAD`, '--', plugin.dir]).split(/\r?\n/).filter(Boolean)
+    : []
   const dirty = gitOut(['status', '--porcelain', '--', plugin.dir]).trim()
   const explicitVersion = opts.version ? normalizeVersion(opts.version) : null
   const explicitBump = opts.bump && opts.bump !== 'auto' ? opts.bump : null
@@ -185,7 +188,7 @@ async function makePlan(opts, config, plugin) {
   if (opts.llm && !notes && commits.length > 0) {
     const diffStat = baseTag ? gitOut(['diff', '--stat', `${baseTag}..HEAD`, '--', plugin.dir]) : ''
     const result = await generatePlanWithLlm({
-      config, plugin, currentVersion, lastTag: baseTag, commits, diffStat, env: process.env,
+      config, plugin, currentVersion, lastTag: baseTag, commits, diffStat, changedFiles, env: process.env,
     })
     if (result.ok) {
       notes = result.body
@@ -206,8 +209,8 @@ async function makePlan(opts, config, plugin) {
   if (!body) {
     body = commits.length > 0 ? deterministicChangelogBody(commits) : '- 更新插件文档、元数据与发布流程。'
   }
-  let bump = explicitBump || llmBump || suggestedBump(currentVersion, commits)
-  if (!['patch', 'minor', 'major'].includes(bump)) bump = suggestedBump(currentVersion, commits)
+  let bump = explicitBump || llmBump || suggestedBump(currentVersion, commits, changedFiles)
+  if (!['patch', 'minor', 'major'].includes(bump)) bump = suggestedBump(currentVersion, commits, changedFiles)
   let nextVersion
   if (explicitVersion) {
     if (!SEMVER.test(explicitVersion)) throw new Error(`--version 不是合法 SemVer：${opts.version}`)
@@ -228,6 +231,7 @@ async function makePlan(opts, config, plugin) {
     upToDate,
     dirty: dirty !== '',
     commits: commits.map((c) => ({ sha: c.sha, subject: c.subject, type: c.type ?? null, breaking: c.breaking })),
+    changedFiles,
     changelogBody: body,
     changelogHeading: changelogHeadingFor(config, plugin.name, nextVersion),
     llm,

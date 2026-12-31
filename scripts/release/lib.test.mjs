@@ -49,6 +49,10 @@ test('parseCommitLog + deterministic changelog/bump', () => {
   assert.equal(suggestedBump('0.2.0', [commits[0]]), 'minor')
   assert.equal(suggestedBump('0.2.0', [commits[3]]), 'minor')
   assert.equal(suggestedBump('1.2.0', [commits[3]]), 'major')
+  // repo-level feat that only touches plugin docs/metadata stays a patch
+  assert.equal(suggestedBump('0.2.0', [commits[0]], ['packages/dsh-pipeline/README.md', 'packages/dsh-pipeline/locale/zh.json']), 'patch')
+  assert.equal(suggestedBump('0.2.0', [commits[0]], ['packages/dsh-pipeline/README.md', 'packages/dsh-pipeline/index.js']), 'minor')
+  assert.equal(suggestedBump('0.2.0', [commits[3]], ['packages/dsh-pipeline/README.md']), 'patch')
   const body = deterministicChangelogBody([commits[0], commits[1], commits[2]])
   assert.match(body, /### Added\n\n- 增加新面板/)
   assert.match(body, /### Changed\n\n- 补充文档/)

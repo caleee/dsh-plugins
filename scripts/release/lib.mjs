@@ -358,8 +358,27 @@ export function parseCommitLog(raw) {
   return commits
 }
 
-/** Decide a SemVer bump from parsed commits (0.x: feature/breaking → minor; otherwise patch). */
-export function suggestedBump(currentVersion, commits) {
+/** Files that only affect docs/metadata (a change touching only these is a patch release). */
+export function isDocsOnlyFile(file) {
+  const path = String(file ?? '').replace(/\\/g, '/')
+  if (/^(?:packages\/[^/]+\/)?(?:README|CHANGELOG|LICENSE|AGENTS|CLAUDE)(?:\.[^/]+)?$/i.test(path)) return true
+  if (/(?:^|\/)(?:docs?|locale|licenses?)\//i.test(path)) return true
+  if (/\.(?:md|mdx|txt)$/i.test(path)) return true
+  if (/(?:^|\/)icon\.(?:svg|png|jpe?g|webp)$/i.test(path)) return true
+  return false
+}
+
+export function isDocsOnlyChange(files) {
+  return Array.isArray(files) && files.length > 0 && files.every((f) => isDocsOnlyFile(f))
+}
+
+/**
+ * Decide a SemVer bump: docs/metadata-only changes → patch even if a repo-level feat
+ * commit is present; otherwise 0.x: BREAKING/feat → minor, 1.x+: BREAKING → major,
+ * feat → minor, else patch.
+ */
+export function suggestedBump(currentVersion, commits, changedFiles = []) {
+  if (isDocsOnlyChange(changedFiles)) return 'patch'
   const major = semverParts(currentVersion)?.core[0] ?? 0
   if (commits.some((c) => c.breaking)) return major === 0 ? 'minor' : 'major'
   if (commits.some((c) => c.type === 'feat')) return 'minor'
@@ -380,8 +399,8 @@ export function deterministicChangelogBody(commits) {
   return formatChangelogParts(groups)
 }
 
-export function deterministicPlan({ currentlyVersion, commits, bump, nextVersion, notes }) {
-  const chosenBump = bump && bump !== 'auto' ? bump : suggestedBump(currentlyVersion, commits)
+export function deterministicPlan({ currentlyVersion, commits, bump, nextVersion, notes, changedFiles = [] }) {
+  const chosenBump = bump && bump !== 'auto' ? bump : suggestedBump(currentlyVersion, commits, changedFiles)
   const version = nextVersion ? normalizeVersion(nextVersion) : bumpVersion(currentlyVersion, chosenBump)
   const body = notes?.trim() ? String(notes).trim() : deterministicChangelogBody(commits)
   return { bump: chosenBump, nextVersion: version, changelogBody: body, source: 'deterministic' }

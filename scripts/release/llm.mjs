@@ -52,7 +52,7 @@ export function resolveLlmConfig(config, env = process.env) {
  * @returns {Promise<{ok:true, bump:'patch'|'minor'|'major', body:string, rationale:string, model:string} | {ok:false, error:string, model?:string}>}
  */
 export async function generatePlanWithLlm({
-  config, plugin, currentVersion, lastTag, commits, diffStat, env = process.env, fetchImpl = fetch,
+  config, plugin, currentVersion, lastTag, commits, diffStat, changedFiles = [], env = process.env, fetchImpl = fetch,
 }) {
   const llm = resolveLlmConfig(config, env)
   if (!llm.apiBase || !llm.model) return { ok: false, error: '未配置 LLM 端点/模型（RELEASE_LLM_API_BASE / RELEASE_LLM_MODEL）' }
@@ -65,8 +65,8 @@ export async function generatePlanWithLlm({
     'JSON 结构：{"bump":"patch|minor|major","rationale":"一句话理由","changelog":{"added":["..."],"changed":["..."],"fixed":["..."]}}',
     '规则：',
     '- 只依据给出的 commit 与 diff 统计写变更条目；不得编造未出现的功能/修复。',
-    '- 版本为 0.x 时：BREAKING 或 feat → minor；否则 patch。1.x+ 时：BREAKING → major，feat → minor，否则 patch。',
-    '- changelog 条目用中文、简洁、面向用户（每条一句，保留必要的技术名词/文件名）；无对应类别的数组留空。',
+    '- bump 依据“插件包的实际变更”而非仓库级提交类型：若改动文件全部是文档/元数据（README、CHANGELOG、docs/、locale/、icon、LICENSE 等），一律 patch（即使提交类型是 feat）；有真实行为/协议/skill/API 变更时：0.x 的 BREAKING 或 feat → minor；1.x+ 的 BREAKING → major、feat → minor；其余 → patch。',
+    '- changelog 条目用中文、简洁、面向用户（每条一句，保留必要的技术名词/文件名）；只写用户/维护者可见的变更，不写仓库内部工具噪音（除非它确实影响插件包）；无对应类别的数组留空。',
     '- 每条不超过 100 字；最多 8 条/类别。',
   ].join('\n')
   const user = [
@@ -75,6 +75,9 @@ export async function generatePlanWithLlm({
     `上一个 tag：${lastTag ?? '（无，首次发布）'}`,
     `自上个 tag 以来的提交（只列触及插件目录 ${plugin.dir} 的提交）：`,
     commitLines,
+    '',
+    `自上个 tag 以来插件目录 ${plugin.dir} 变更的文件：`,
+    changedFiles.length > 0 ? changedFiles.map((f) => `- ${f}`).join('\n') : '（无）',
     '',
     '插件目录 diff 统计：',
     diffStat || '（无）',
