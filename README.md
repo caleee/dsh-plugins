@@ -67,7 +67,7 @@ pnpm release:check    # 版本/CHANGELOG/tag/市场索引一致性（--strict �
   - 项目 skill [`.dsh/skills/dsh-plugin-release/SKILL.md`](.dsh/skills/dsh-plugin-release/SKILL.md) 是发版 SOP：LLM 生成版本/CHANGELOG 计划（`node scripts/release.mjs plan --plugin <pkg> --llm --json`）→ agent 审核 → 发布。
   - 发布由 [`.github/workflows/release.yml`](.github/workflows/release.yml)（调用可复用 composite action [`.github/actions/release/action.yml`](.github/actions/release/action.yml)）或 `node scripts/release.mjs publish --plugin <pkg> --plan <file>` 完成：bump → CHANGELOG → commit → tag → 自动更新 `market/index.json` → push → GitHub Release + tarball → `release:check --strict`。
   - 版本/CHANGELOG/tag/Release/市场索引/源 commit 一致性由 `pnpm release:check`（`--strict` 发布校验）强制；CI 运行 `pnpm test` + `pnpm pack:check` + `pnpm release:check`。
-  - 新插件放在 `packages/<name>/`（带 `dsh.bundle.patch`）即自动纳入发版与市场索引；清单见 [docs/ADDING_PLUGIN.md](docs/ADDING_PLUGIN.md)，完整规则见 [docs/RELEASING.md](docs/RELEASING.md)。
+  - 新插件放在 `packages/<dir>/`（带 `dsh.bundle.patch`）即自动纳入发版与市场索引；清单见 [docs/ADDING_PLUGIN.md](docs/ADDING_PLUGIN.md)，完整规则见 [docs/RELEASING.md](docs/RELEASING.md)。
 - **兼容提示**：`align` 实答门与 `plan` 审批兜底依赖 `ask_user_question` 的 answerer；官方 `dsh-acp` 不提供 `ask_user_question`（`unknown tool`），headless 等无 answerer 环境可能返回 `NO_PROVIDER`；此时需改用 Desktop/Web 或带 elicitation 的 ACP 桥，或由用户明确逃生语后 `override`。
 
 ## License

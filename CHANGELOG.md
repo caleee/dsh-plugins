@@ -7,17 +7,17 @@
 
 ### Added
 
-- 发版自动化测试：新增 `scripts/release/cli.test.mjs`（10 项 CLI/门禁集成测试：plan/bump、LLM 回退、参数与分支守卫、`--out`/配置损坏、dry-run、端到端 publish、`--plan` 缺 engines、legacy+多插件+tag 校验）与 `scripts/release/lib.test.mjs` 13 项纯函数测试；根 `pnpm test` 同时运行包测试与发布测试。
+- 发版自动化测试：新增 `scripts/release/cli.test.mjs`（10 项 CLI/门禁集成测试，覆盖 plan/publish/release-check 的回归路径）与 `scripts/release/lib.test.mjs` 13 项纯函数测试；根 `pnpm test` 同时运行包测试与发布测试。
 
 ### Changed
 
-- 发版自动化：LLM 环境变量固定为 `RELEASE_LLM_API_BASE/KEY/MODEL`（唯一定义在 `scripts/release/llm.mjs` 的 `LLM_ENV`；`release.config.json` 只放默认 API base/模型/超时，**不含变量名**）；发布提交 subject 缩短为 `chore(release|market): 发布 <version>` 并校验单行/中文/≤72；临时目录默认清理（`--keep-temp` 保留）；`--json` 仅 `plan`、`--out` 另存计划；统一 `release-check`/发布脚本的配置与 JSON 错误摘要。
-- 文档：补充 `release.yml` 自检与 bot 推送不重复触发 CI；统一 `<dir>`/`<package>`/`<profile>` 占位符；补齐 `tagMessage` 消费点、Action 输入互斥（`notes` 与 `use_llm=true` 二选一）、Secrets 仅用于 `RELEASE_LLM_API_KEY` 的说明；`market/README.md` 改为自动化流程说明；SOP 说明本地 `pnpm release:plan/publish` 别名等价关系。
+- 发版自动化：LLM 环境变量固定为 `RELEASE_LLM_API_BASE/KEY/MODEL`（唯一定义在 `scripts/release/llm.mjs` 的 `LLM_ENV`；`release.config.json` 只放默认 API base/模型/超时，**不含变量名**）；发布提交 subject 缩短为 `chore(release|market): 发布 <version>` 并校验单行/中文/≤72；临时目录默认清理（`--keep-temp` 保留）；`--json` 仅 `plan`、`--out` 另存计划；统一配置/JSON 错误摘要。
+- 文档：补充 `release.yml` 自检与 bot 推送不重复触发 CI；统一 `<dir>`/`<package>`/`<profile>` 占位符；补齐 `tagMessage` 消费点、Action 输入互斥（`notes` 与 `use_llm=true` 二选一）、`RELEASE_LLM_API_BASE/MODEL` 取 Variables（空则回退 Secrets）而 `RELEASE_LLM_API_KEY` 仅取 Secrets 的说明；`market/README.md` 改为自动化流程说明；SOP 说明本地 `pnpm release:plan/publish` 与 node 直调的等价关系；`gh run watch` 示例改为先取 run id 再 watch。
 
 ### Fixed
 
-- 发版 CLI：`--llm`/`--notes-file`、`--plan`/`--llm`、`--plan`/`--notes-file` 互斥显式报错；发布前校验默认分支、`nextVersion > 当前版本` 且 `> 市场最新`、`engines.dsh`、重复 tag/脏工作区；`plan` 基线在当前版本未发布时回退最近 canonical/legacy tag；`--llm` 异常全程捕获并清洗 prompt；`isDocsOnlyFile` 区分 `skill/`、`protocol/` 与文档；`release-check` 对未发布新插件/新版本非 strict 仅 warning。
-- 发布提交与市场索引：docs-only 变更即使来自 `feat` 提交也按 patch（按插件目录实际变更文件判定）；market 展示字段逻辑复用并有 existing 刷新测试；移除 `deterministicPlan` 死代码；`gh release` URL 改用 `gh release view` 读取。
+- 发版 CLI：`--llm`/`--notes-file`、`--plan`/`--llm`、`--plan`/`--notes-file` 互斥显式报错；发布前校验默认分支、`nextVersion > 当前版本` 且 `> 市场最新`、`engines.dsh`、重复 tag/脏工作区；`plan` 基线在当前版本未发布时回退最近 canonical/legacy tag；`--llm` 异常全程捕获并清洗 prompt 文本；文档/元数据-only 变更即使来自 `feat` 提交也按 patch（运行时 `skill/`、`protocol/` 视为行为变更）；`release-check` 对未发布新插件/新版本非 strict 仅 warning。
+- 发布提交与市场索引：市场展示字段刷新逻辑复用并有 existing 条目测试；移除未使用的发布计划辅助函数；Release URL 通过 `gh release view` 读取。
 - Action 输入守卫：`use_llm=true` 与 `notes` 非空在预检前直接拒绝（不产生提交），并在 action/workflow 输入说明与文档中写明二选一。
 
 ## [@caleee/dsh-pipeline@0.2.1] - 2026-12-31

@@ -27,7 +27,7 @@
 | [`.github/actions/release/action.yml`](../.github/actions/release/action.yml) | 可复用 composite Action：安装 → pre-release checks → `scripts/release.mjs publish` |
 | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | `workflow_dispatch` 发版入口（Agent/human 触发） |
 | [`.dsh/skills/dsh-plugin-release/SKILL.md`](../.dsh/skills/dsh-plugin-release/SKILL.md) | agent 发版 SOP（LLM 计划→审核→发布→校验） |
-| `pnpm release:plan` / `release:publish` / `release:check` | 本地便捷命令（等价 `node scripts/release.mjs plan|publish` 与 `node scripts/release-check.mjs`；带参数时用 `pnpm release:plan -- --plugin ...`；本 SOP 统一用 node 直调） |
+| `pnpm release:plan` / `release:publish` / `release:check` | 本地便捷命令（等价 `node scripts/release.mjs plan|publish` 与 `node scripts/release-check.mjs`；本 SOP 统一用 node 直调以避免 pnpm 参数转发差异） |
 
 ## 3. Agent-LLM 驱动发版 SOP（正常流程）
 
@@ -50,7 +50,8 @@
      -f plugin=@caleee/dsh-pipeline \
      -f version="$(jq -r .nextVersion /tmp/release-plan.json)" \
      -f notes="$(jq -r .changelogBody /tmp/release-plan.json)"
-   gh run watch --repo caleee/dsh-plugins --exit-status
+   RUN=$(gh run list --repo caleee/dsh-plugins --workflow release.yml -L 1 --json databaseId --jq '.[0].databaseId')
+   gh run watch "$RUN" --repo caleee/dsh-plugins --exit-status
    ```
    - Workflow 输入：`plugin`（必填）、`bump`（`auto|patch|minor|major`，表单默认 `auto`；`version` 为空时用）、`version`（可选，覆盖 bump）、`notes`（agent-LLM 审核后的 changelog/notes 正文）、`use_llm`（true 时由 Action 自身调 LLM，需配置 `RELEASE_LLM_*`；失败回退确定性）、`dry_run`。**二选一：`notes`（agent 审核后的变更文案）或 `use_llm=true`（Action 自调 LLM）**；两者同时提供时 Action 在预检前直接拒绝（不进入预检、不会产生任何提交）。
    - 也可本机执行：`node scripts/release.mjs publish --plugin @caleee/dsh-pipeline --plan /tmp/release-plan.json`（或 `--version --notes-file`；`--dry-run` 仅预览）。
@@ -69,7 +70,7 @@
 
 ### Action 的可选 LLM 配置（GitHub 仓库 Settings）
 
-若希望 Action 自身（`use_llm=true`）调用 LLM：在仓库 **Variables** 配置 `RELEASE_LLM_API_BASE`、`RELEASE_LLM_MODEL`（OpenAI 兼容网关地址/模型），在 **Secrets** 配置 `RELEASE_LLM_API_KEY`（**key 只能放 Secrets**，走 Variables 不会生效；本地网关可不设 key）。环境变量名是**固定接口**，唯一定义在 `scripts/release/llm.mjs` 的 `LLM_ENV`（CLI/Action 共用）；`release.config.json` 只提供默认 API base/模型/超时，不是变量名的真源。**默认推荐 agent 本地用 magpie 网关生成/审核计划后把 `notes` 传给 Action**（此时不要设 `use_llm=true`）；无 LLM 配置或调用失败时 `use_llm=true` 会自动回退确定性提交摘要，`llm.error` 记录在日志里。
+若希望 Action 自身（`use_llm=true`）调用 LLM：在仓库 **Variables** 配置 `RELEASE_LLM_API_BASE`、`RELEASE_LLM_MODEL`（OpenAI 兼容网关地址/模型；Variables 为空时回退读取同名 Secrets），在 **Secrets** 配置 `RELEASE_LLM_API_KEY`（**key 只能放 Secrets**，走 Variables 不会生效；本地网关可不设 key）。环境变量名是**固定接口**，唯一定义在 `scripts/release/llm.mjs` 的 `LLM_ENV`（CLI/Action 共用）；`release.config.json` 只提供默认 API base/模型/超时，不是变量名的真源。**默认推荐 agent 本地用 magpie 网关生成/审核计划后把 `notes` 传给 Action**（此时不要设 `use_llm=true`）；无 LLM 配置或调用失败时 `use_llm=true` 会自动回退确定性提交摘要，`llm.error` 记录在日志里。
 
 ## 4. 多插件规则（以后新插件照做）
 
