@@ -1,9 +1,20 @@
 # Changelog
 
 本仓遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
-版本真源是 [`packages/dsh-pipeline/package.json`](packages/dsh-pipeline/package.json) 的 `version`；发布流程见 [`docs/RELEASING.md`](docs/RELEASING.md)。
+版本真源是各插件 `packages/<dir>/package.json` 的 `version`；发布流程见 [`docs/RELEASING.md`](docs/RELEASING.md)。
 
 ## [Unreleased]
+
+### Added
+
+- 自用型插件 `@caleee/dsh-brain-capture`（由 brain 仓的 `dsh-brain-capture` 迁入）：会话使用写入/执行类工具后，回合结束注入一次节流提醒，命中配置/凭据特征时提示先跑 `brain center intake`；只提醒、不写 inbox。补齐 `lib.js`/`index.js` 拆分与 13 项包测试、README、`docs/DETAIL.md`、locale、icon、LICENSE、`cordis.patch.yml`；初始版本 `0.0.0`（未发布开发版，首次发布 `0.1.0`）。
+- 发布与校验支持两类插件：`package.json` 设 `private: true` 为自用型（不进入 `market/index.json`），未设/`false` 为市场型；两类共用 SemVer、CHANGELOG、tag、GitHub Release、tarball 与 `release-check`。新增类型判定、已发布 tag 版本解析、自用型 Release notes、tag/CHANGELOG/commit 对称校验与市场泄漏拦截；发布脚本补自用型回归测试。
+
+### Changed
+
+- 发版 `plan` 输出 `type` 与最近 release tag（`latestRelease`/`latestTag`）；`publish` 对自用型跳过 `market/index.json` 与市场提交；版本单调性对市场型看市场最新、对自用型看最近 release tag。
+- `pnpm pack:check` 改为覆盖所有包（`pnpm -r exec npm pack --dry-run`），CI 使用 `pnpm pack:check`；发布 Action/Workflow 输入说明支持两类插件。
+- 文档统一两类插件口径：README、AGENTS、`docs/RELEASING.md`、`docs/ADDING_PLUGIN.md`、`dsh-plugin-release` skill、`market/README.md`。
 
 ## [@caleee/dsh-pipeline@0.2.2] - 2026-12-31
 
