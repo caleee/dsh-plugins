@@ -8,14 +8,14 @@ DeepSeek Harness（DSH）的**六环内置工作流水线**插件：`align → p
 
 要求：DSH `>=0.4.0-rc.2 <0.5.0`；Node `^24.22.3 || >=26.13.1`。
 
-## 安装
+## 安装（GitHub 分发，不发 npm 包）
 
 ```sh
-# 发布后从 npm
-dsh plugin --profile <profile> add @caleee/dsh-pipeline
-
-# 从 GitHub
+# 从 GitHub（推荐：固定 commit；<commit-sha> 取 github.com/caleee/dsh-plugins main 上的提交）
 dsh plugin --profile <profile> add "github:caleee/dsh-plugins#<commit-sha>&path:/packages/dsh-pipeline"
+
+# 或跟踪 main（不固定版本）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#main&path:/packages/dsh-pipeline"
 
 # 本地检出（开发）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-pipeline
@@ -24,7 +24,7 @@ dsh plugin --profile <profile> add link:$PWD/packages/dsh-pipeline
 dsh plugin --profile <profile> remove @caleee/dsh-pipeline
 ```
 
-安装后在对应 profile 新建会话（禁用 HMR 的 profile 如 `acp-enhanced` 需重启宿主进程）生效。`github:caleee/dsh-plugins` 是 monorepo 根包，Git 安装必须带 `path:/packages/dsh-pipeline` 并固定 commit。核对：
+安装后在对应 profile 新建会话（禁用 HMR 的 profile 如 `acp-enhanced` 需重启宿主进程）生效。`github:caleee/dsh-plugins` 是 monorepo 根包，Git 安装必须带 `path:/packages/dsh-pipeline`。**只通过 GitHub 分发，不发布 npm 包**；GitHub 安装是快照，升级/回滚需改 ref 后重装。核对：
 
 ```sh
 dsh plugin --profile <profile> list
@@ -89,8 +89,8 @@ dsh --profile <profile> --dump-config | grep -n dsh-pipeline
         simplifyTimeoutMs: 900000    # 简化子代理超时，默认 15 分钟
         reviewTimeoutMs: 1200000     # 双轴审查子代理超时，默认 20 分钟
         gateTimeoutMs: 600000        # 收尾门禁命令超时，默认 10 分钟
-        subagentProvider: ""         # 子代理模型 provider（可省略，用 "provider/model" 或宿主当前 provider）
-        subagentModel: ""            # 子代理模型（空 = 宿主当前模型；可为 "provider/model"）
+        subagentProvider: ""         # 子代理模型 provider；空 = 宿主当前 provider
+        subagentModel: ""            # 子代理模型 id（空 = 宿主当前模型；可含 "/"，如 opencode-go/deepseek-v4.1-flash）
 ```
 
 > 这些键由 `apply(ctx, config)` 读取（当前未导出 `Config` schema，不做加载期校验；非法值回退默认）。
@@ -99,6 +99,7 @@ dsh --profile <profile> --dump-config | grep -n dsh-pipeline
 
 - 每会话状态：`$DSH_HOME/pipeline/<sessionId>.json`；计划文件是痕迹真源（`## Context` / `## 验证` / `## 执行记录` / `## 简化` / `## 审查`）。
 - 旧 v1 状态（`version!==2`、含 `level`、stage 非法）读入时整份重置为 `idle`（含 `reset-legacy` 记录），不会让旧自动分诊模式继续拦工具。
+- **结果与工作树绑定**：review 与 finish 门禁记录工作树指纹（基于审查基准的变更文件内容 + 未跟踪文件，排除计划/报告目录与 `.agents/`）。审查后改代码 → `PIPELINE_REVIEW_STALE`，需 `run` 重审；门禁通过后改代码 → `advance` 自动重跑门禁（或 `PIPELINE_FINISH_GATE_STALE` 提示 `run`）。仅更新计划状态/报告/提交不会使结果过期。
 - 与其他插件共存：不调用、不 import `dsh-grill` / `@morning-start/dsh-sonata` / 外部 skills；同时安装不冲突。若运行环境缺少 `subagents` 或 `sessionProjections` 服务，插件仍可加载，但对应自动派发/实答投影会退化并在结果中报错（不静默伪造）。
 - 与 skills 仓 `pipeline`（非 DSH 文档版）相互独立：本包 `skill/SKILL.md` 是 DSH 内置单一源。
 

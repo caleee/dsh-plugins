@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -49,6 +50,15 @@ function writePlanFile(cwd, name, content) {
   const file = join(cwd, '.agents', 'plans', name)
   writeFileSync(file, content)
   return file
+}
+
+function initGit(cwd, files = ['AGENTS.md', 'README.md', 'toy.txt']) {
+  const git = (...args) => execFileSync('git', args, { cwd, stdio: 'ignore' })
+  git('init', '-q', '-b', 'main')
+  git('config', 'user.name', 'Pipeline Test')
+  git('config', 'user.email', 'pipeline-test@example.invalid')
+  git('add', '--', ...files)
+  git('commit', '-q', '-m', 'chore: 初始化测试仓库')
 }
 
 function readState(sessionId) {
@@ -625,4 +635,83 @@ test('override allows gates for the current user turn and is cleared on the next
   const st = readState('s-override')
   assert.equal(st.override, null)
   assert.equal(st.stage, 'plan')
+})
+
+test('review/finish results are bound to the worktree: stale review is rejected, stale finish gate auto-reruns', async () => {
+  const gateCommand = `node -e "const fs=require('fs');fs.appendFileSync('gate-runs.txt','x');process.exit(0)"`
+  const cwd = makeProject({ gateCommand })
+  writeFileSync(join(cwd, 'toy.txt'), 'initial\n')
+  writeFileSync(join(cwd, 'README.md'), '# toy\n')
+  initGit(cwd)
+  const planFile = writePlanFile(cwd, 'plan.md', PLAN_CORE)
+  const subagentText = (spec) => {
+    const prompt = spec.prompt[0].text
+    if (prompt.includes('Role: Standards')) return '## Standards 审查\n\n- 结论: 通过\n- 无发现'
+    if (prompt.includes('Role: Spec')) return '## Spec 审查\n\n- 结论: 通过\n- 无发现'
+    return '## 简化报告\n\n- 简化结果: 已简化\n- 验证: PASS'
+  }
+  const h = await createHarness({ subagentText })
+  const agent = h.agentOf('s-stale', cwd)
+  await h.preStep({ agent, turn: 1, messages: [{ source: { kind: 'user' }, content: '/pipeline 做玩具任务' }] })
+  await h.toolResult({ name: 'ask_user_question', agent }, { isError: false, value: { answers: [{ selected: ['确认'], custom: '' }] } })
+  await h.run('start', agent, { planPath: planFile, stage: 'plan' })
+  await h.toolResult({ name: 'exit_plan_mode', agent }, { isError: false, value: { approved: true } })
+  assert.equal((await h.run('advance', agent)).stage, 'execute')
+  assert.equal((await h.run('advance', agent)).stage, 'simplify')
+  assert.equal((await h.run('advance', agent)).stage, 'review')
+  const reviewState = readState('s-stale')
+  assert.ok(reviewState.runs.review.fingerprint)
+
+  // edit code after review -> review is stale
+  writeFileSync(join(cwd, 'README.md'), '# toy\n\nchanged after review\n')
+  const staleReview = await h.run('advance', agent)
+  assert.equal(staleReview.ok, false)
+  assert.match(staleReview.reason, /过期|重新审查/)
+  assert.equal(staleReview.stage, 'review')
+  // run re-reviews the changed worktree
+  assert.equal((await h.run('run', agent)).ok, true)
+  const afterRerun = readState('s-stale')
+  assert.notEqual(afterRerun.runs.review.fingerprint, reviewState.runs.review.fingerprint)
+
+  // review -> finish: gate runs automatically
+  const toFinish = await h.run('advance', agent)
+  assert.equal(toFinish.ok, true, JSON.stringify(toFinish))
+  assert.equal(toFinish.stage, 'finish')
+  const runsAfterFirstGate = readFileSync(join(cwd, 'gate-runs.txt'), 'utf8').length
+
+  // edit code after the green gate; updating the (excluded) plan status alone must not invalidate it
+  writeFileSync(join(cwd, 'toy.txt'), 'initial\nmore\n')
+  writePlanFile(cwd, 'plan.md', readFileSync(planFile, 'utf8').replace('- **状态**：待办', '- **状态**：已完成'))
+  const done = await h.run('advance', agent)
+  assert.equal(done.ok, true, JSON.stringify(done))
+  assert.equal(done.stage, 'done')
+  const runsAfterSecondGate = readFileSync(join(cwd, 'gate-runs.txt'), 'utf8').length
+  assert.equal(runsAfterSecondGate, runsAfterFirstGate + 1)
+})
+
+test('review baseline uses the declared 审查基准 before the captured start ref', async () => {
+  const cwd = makeProject()
+  writeFileSync(join(cwd, 'AGENTS.md'), readFileSync(join(cwd, 'AGENTS.md'), 'utf8').replace('- **审查基准**：`HEAD`', '- **审查基准**：`v-declared`'))
+  const planFile = writePlanFile(cwd, 'plan.md', PLAN_CORE)
+  const subagentText = (spec) => {
+    const prompt = spec.prompt[0].text
+    if (prompt.includes('Role: Standards')) return '## Standards 审查\n\n- 结论: 通过\n- 无发现'
+    return '## Spec 审查\n\n- 结论: 通过\n- 无发现'
+  }
+  const h = await createHarness({ subagentText })
+  const agent = h.agentOf('s-base', cwd)
+  await h.preStep({ agent, turn: 1, messages: [{ source: { kind: 'user' }, content: '/pipeline 做玩具任务' }] })
+  await h.toolResult({ name: 'ask_user_question', agent }, { isError: false, value: { answers: [{ selected: ['确认'], custom: '' }] } })
+  const statePath = join(process.env.DSH_HOME, 'pipeline', 's-base.json')
+  const seeded = JSON.parse(readFileSync(statePath, 'utf8'))
+  seeded.baseRef = 'start-ref-abc'
+  writeFileSync(statePath, JSON.stringify(seeded))
+  const started = await h.run('start', agent, { planPath: planFile, stage: 'review' })
+  assert.equal(started.ok, true, JSON.stringify(started))
+  assert.equal(h.calls.subagents.length, 2)
+  for (const call of h.calls.subagents) {
+    const prompt = call.prompt[0].text
+    assert.match(prompt, /审查基准: `v-declared`/)
+    assert.doesNotMatch(prompt, /审查基准: `start-ref-abc`/)
+  }
 })

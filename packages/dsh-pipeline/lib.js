@@ -172,6 +172,14 @@ export function gateForAdvance(state, planText, opts = {}) {
         reason: `审查报告文件不存在：${state.runs?.review?.reportPath ?? ''}；请重跑 pipeline action="run"`,
       }
     }
+    if (state.runs?.review?.fingerprint && opts?.reviewFingerprint !== undefined
+      && opts.reviewFingerprint !== state.runs.review.fingerprint) {
+      return {
+        ok: false,
+        code: 'PIPELINE_REVIEW_STALE',
+        reason: '双轴审查通过后工作树又有改动（审查结论已过期）；请先处理/确认改动，再调 pipeline action="run" 重新审查，之后才可 advance 进入 finish',
+      }
+    }
     return reviewRecordCheck(planText)
   }
   if (current === 'finish') {
@@ -188,6 +196,14 @@ export function gateForAdvance(state, planText, opts = {}) {
         reason: state.finishGate
           ? `收尾门禁命令未通过（${state.finishGate.command ?? '未执行'}，退出码 ${state.finishGate.exitCode ?? 'n/a'}）；修复后调 pipeline action="run" 重跑门禁`
           : '收尾门禁命令尚未运行成功；调 pipeline action="run" 运行项目声明的门禁命令',
+      }
+    }
+    if (state.finishGate?.fingerprint && opts?.finishFingerprint !== undefined
+      && opts.finishFingerprint !== state.finishGate.fingerprint) {
+      return {
+        ok: false,
+        code: 'PIPELINE_FINISH_GATE_STALE',
+        reason: '收尾门禁通过后工作树又有改动（门禁结果已过期）；修复后调 pipeline action="run" 重跑门禁（或直接 advance，宿主会自动重跑），全绿后才可进入 done',
       }
     }
     return { ok: true }
@@ -385,7 +401,7 @@ export function applyPreStep(state, { turn, userText } = {}) {
  * `options.planPath` is the plan path selected for this call (args.planPath or state.planPath),
  * `options.planText` its content, `options.planExists` whether it exists on disk.
  */
-export function decideAction(state, args, { planPath, planText = '', planExists = false, template = '', alignAnswered = 0, reviewReportExists } = {}) {
+export function decideAction(state, args, { planPath, planText = '', planExists = false, template = '', alignAnswered = 0, reviewReportExists, reviewFingerprint, finishFingerprint } = {}) {
   const action = args?.action
   const st = state
   const now = () => new Date().toISOString()
@@ -497,7 +513,7 @@ export function decideAction(state, args, { planPath, planText = '', planExists 
     return { state: next, result: { ok: true, stage: 'idle', guidance: stageGuidance('idle') } }
   }
   if (action === 'advance') {
-    const gate = gateForAdvance(st, planText, { alignAnswered, reviewReportExists })
+    const gate = gateForAdvance(st, planText, { alignAnswered, reviewReportExists, reviewFingerprint, finishFingerprint })
     if (!gate.ok) return { state: st, result: { ok: false, blocked: true, reason: gate.reason, stage: st.stage } }
     const move = advanceTarget(st, args?.stage)
     if (!move.ok) return { state: st, result: { ok: false, reason: move.reason, stage: st.stage } }

@@ -16,10 +16,10 @@
  */
 import { exec as execShell } from 'node:child_process'
 import { execFileSync } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import {
@@ -197,6 +197,46 @@ function changedFiles(cwd, baseline) {
 
 function latestCommitMessage(cwd) {
   return gitOutput(cwd, ['log', '-1', '--format=%B'], 3000)
+}
+
+/** Review baseline: the project's declared 审查基准 wins; otherwise the start ref captured at trigger, then HEAD. */
+function reviewBaselineOf(state, project) {
+  return project?.reviewBaseline || state.baseRef || 'HEAD'
+}
+
+function hashFile(path) {
+  try { return createHash('sha256').update(readFileSync(path)).digest('hex') } catch { return 'missing' }
+}
+
+/**
+ * Content fingerprint of the effective change set (baseline..worktree), independent of commits.
+ * Tracked changed files (git diff baseline) and untracked non-ignored files are hashed; plan and
+ * review artifacts (the project's plan/report dirs and `.agents/`) are excluded so writing the
+ * required records or committing does not invalidate a review/gate result. Returns null outside git.
+ */
+function worktreeFingerprint(cwd, baseline, project) {
+  const inside = gitOutput(cwd, ['rev-parse', '--is-inside-work-tree'], 3000)
+  if (inside !== 'true') return null
+  const files = new Set()
+  const diff = gitOutput(cwd, ['diff', '--name-only', baseline || 'HEAD', '--'], 15000)
+  for (const line of diff.split(/\r?\n/)) if (line.trim()) files.add(line.trim())
+  const others = gitOutput(cwd, ['ls-files', '--others', '--exclude-standard'], 15000)
+  for (const line of others.split(/\r?\n/)) if (line.trim()) files.add(line.trim())
+  const excludes = ['.agents']
+  for (const dir of [project?.planDir, project?.reportDir]) {
+    if (!dir) continue
+    const rel = relative(cwd, dir).replace(/\\/g, '/')
+    if (rel && !rel.startsWith('..')) excludes.push(rel.replace(/\/+$/, ''))
+  }
+  const excluded = (file) => excludes.some((prefix) => file === prefix || file.startsWith(`${prefix}/`))
+  const hash = createHash('sha256')
+  for (const file of [...files].filter((f) => !excluded(f)).sort()) {
+    hash.update(file)
+    hash.update('\0')
+    hash.update(hashFile(join(cwd, file)))
+    hash.update('\0')
+  }
+  return hash.digest('hex')
 }
 
 /** Bounded `git diff` text for the review/simplify prompts (reviewers are read-only and cannot run git). */
@@ -381,7 +421,16 @@ async function runSimplify(ctx, config, agent, state) {
     embedReport(output),
   ].join('\n')
   const latest = readPlan(state.planPath)
-  writePlan(state.planPath, upsertSection(latest, '简化', body))
+  if (!state.planPath || !writePlan(state.planPath, upsertSection(latest, '简化', body))) {
+    const error = `计划文件写入失败：${state.planPath ?? '(未绑定 planPath)'}`
+    state.runs.simplify = { ...state.runs.simplify, status: 'failed', error, finishedAt, changedAfter, toolsRestricted }
+    saveState(state, ctx)
+    return {
+      ok: false, error: 'SIMPLIFY_PLAN_WRITE_FAILED',
+      reason: `${error}；确认计划文件存在且可写后调 pipeline action="run" 重试。`,
+      run: { status: 'failed', error, attempt },
+    }
+  }
   state.runs.simplify = {
     ...state.runs.simplify, status: 'succeeded', finishedAt, changedAfter, toolsRestricted,
     summary: tailOf(output, 1200),
@@ -394,7 +443,7 @@ async function runReview(ctx, config, agent, state) {
   const session = agent.session
   const startedAt = nowIso()
   const project = readProject(state.cwd)
-  const baseline = state.baseRef || project.reviewBaseline || 'HEAD'
+  const baseline = reviewBaselineOf(state, project)
   const changed = changedFiles(state.cwd, baseline)
   const changedBefore = [...changed]
   const attempt = Number(state.runs?.review?.attempt ?? 0) + 1
@@ -513,10 +562,24 @@ async function runReview(ctx, config, agent, state) {
     '',
     specOut.trim(),
   ].join('\n')
+  const fingerprint = worktreeFingerprint(state.cwd, baseline, project)
   const latest = readPlan(state.planPath)
-  writePlan(state.planPath, upsertSection(latest, '审查', body))
+  if (!state.planPath || !writePlan(state.planPath, upsertSection(latest, '审查', body))) {
+    const error = `计划文件写入失败：${state.planPath ?? '(未绑定 planPath)'}`
+    state.runs.review = {
+      ...state.runs.review, status: 'failed', finishedAt, error,
+      axes: { standards: { status: 'succeeded' }, spec: { status: 'succeeded' } },
+    }
+    saveState(state, ctx)
+    return {
+      ok: false, error: 'REVIEW_PLAN_WRITE_FAILED',
+      reason: `${error}；确认计划文件存在且可写后调 pipeline action="run" 重试。`,
+      run: { status: 'failed', attempt },
+    }
+  }
   state.runs.review = {
     ...state.runs.review, status: 'succeeded', finishedAt, reportPath,
+    fingerprint,
     axes: { standards: { status: 'succeeded' }, spec: { status: 'succeeded' } },
     summary: { standards: tailOf(standardsOut, 800), spec: tailOf(specOut, 800) },
     readOnlyEnforced: {
@@ -530,6 +593,7 @@ async function runReview(ctx, config, agent, state) {
     ok: true,
     run: {
       status: 'succeeded', attempt, baseline, reportPath,
+      fingerprint,
       standards: tailOf(standardsOut, 800), spec: tailOf(specOut, 800),
       readOnlyEnforced: {
         standards: axes.standards.readOnlyEnforced === true,
@@ -560,13 +624,22 @@ async function runFinishGate(ctx, config, agent, state) {
       outputTail: tailOf(`${result.stdout}\n${result.stderr}`.trim(), 4000),
     }
   }
+  record.fingerprint = worktreeFingerprint(state.cwd, reviewBaselineOf(state, project), project)
   state.finishGate = record
   const line = command
     ? `- 门禁: \`${command}\` → 退出码 ${record.exitCode}（${record.ok ? 'PASS' : record.timedOut ? 'FAIL，超时' : 'FAIL'}，${startedAt}）`
     : `- 门禁: 未声明门禁命令（最小默认：跳过，${startedAt}）`
   const latest = readPlan(state.planPath)
-  if (state.planPath) writePlan(state.planPath, appendToSection(latest, '执行记录', [line]))
+  const wrote = Boolean(state.planPath) && writePlan(state.planPath, appendToSection(latest, '执行记录', [line]))
   saveState(state, ctx)
+  if (!wrote) {
+    return {
+      ok: false,
+      error: 'FINISH_PLAN_WRITE_FAILED',
+      reason: `门禁已运行，但计划文件写入失败（${state.planPath ?? '未绑定 planPath'}）；确认计划文件可写后调 pipeline action="run" 重试。`,
+      finishGate: record,
+    }
+  }
   if (!record.ok) {
     return {
       ok: false,
@@ -740,21 +813,19 @@ function contentBlocksText(blocks) {
     .join('\n')
 }
 
-/** Optional child model override: config `subagentProvider` + `subagentModel` (or "provider/model"). */
+/**
+ * Optional child model override: config `subagentModel` (full model id, may contain "/") plus
+ * `subagentProvider`; the provider falls back to the parent's current provider.
+ */
 function resolveSubagentModel(config, agent) {
-  let provider = String(config?.subagentProvider ?? '').trim()
-  let model = String(config?.subagentModel ?? '').trim()
+  const model = String(config?.subagentModel ?? '').trim()
   if (!model) return undefined
-  if (!provider && model.includes('/')) {
-    const slash = model.indexOf('/')
-    provider = model.slice(0, slash)
-    model = model.slice(slash + 1)
-  }
+  let provider = String(config?.subagentProvider ?? '').trim()
   if (!provider) {
     try { provider = String(agent?.model?.current?.()?.provider ?? '') } catch {}
   }
   if (!provider || !model) {
-    warn(undefined, `subagentModel 无法解析（需要 provider/model）：${String(config?.subagentModel ?? '')}`)
+    warn(undefined, `subagentModel 无法解析（需要宿主当前 provider 或显式 subagentProvider）：${String(config?.subagentModel ?? '')}`)
     return undefined
   }
   return { provider, model }
@@ -924,7 +995,9 @@ export function apply(ctx, rawConfig = {}) {
 
           // finish advance: automatically (re)run the gate command when there is no green result
           if (action === 'advance' && st.stage === 'finish') {
+            const currentFp = worktreeFingerprint(st.cwd, reviewBaselineOf(st, project), project)
             const fresh = st.finishGate?.ok === true && st.finishGate?.planPath === st.planPath
+              && st.finishGate?.fingerprint === currentFp
             if (!fresh) {
               await runRing(ctx, config, agent, st, 'finish')
               st = loadState(session.id, st.cwd)
@@ -935,6 +1008,7 @@ export function apply(ctx, rawConfig = {}) {
           const planPath = args?.planPath ? resolve(String(args.planPath)) : st.planPath
           const planText = readPlan(planPath)
           const reviewReportPath = st.runs?.review?.reportPath ?? null
+          const currentFingerprint = worktreeFingerprint(st.cwd, reviewBaselineOf(st, project), project)
           const { state, result } = decideAction(st, args, {
             planPath,
             planText,
@@ -942,6 +1016,8 @@ export function apply(ctx, rawConfig = {}) {
             template: readTextFile(TEMPLATE_FILE),
             alignAnswered,
             reviewReportExists: reviewReportPath ? existsSync(reviewReportPath) : undefined,
+            reviewFingerprint: currentFingerprint,
+            finishFingerprint: currentFingerprint,
           })
           let currentState = state
           let finalResult = result
@@ -958,7 +1034,8 @@ export function apply(ctx, rawConfig = {}) {
               ? currentState.runs?.simplify?.status !== 'succeeded'
               : currentState.stage === 'review'
                 ? currentState.runs?.review?.status !== 'succeeded'
-                : !(currentState.finishGate?.ok === true && currentState.finishGate?.planPath === currentState.planPath)
+                : !(currentState.finishGate?.ok === true && currentState.finishGate?.planPath === currentState.planPath
+                  && currentState.finishGate?.fingerprint === worktreeFingerprint(currentState.cwd, reviewBaselineOf(currentState, project), project))
             if (needRun) {
               const outcome = await runRing(ctx, config, agent, currentState, currentState.stage)
               currentState = loadState(session.id, currentState.cwd)

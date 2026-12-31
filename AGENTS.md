@@ -17,11 +17,11 @@
 - **报告落点**：`.agents/reviews/`
 - **门禁命令**：`pnpm -r test`
 - **审查基准**：`main`
-- **红线**：发布/推送须用户明确点名（不自动 `npm publish` / `git push` / 打 tag）；插件运行时不依赖第三方插件或外部 skills；不手改用户 profile 文件（安装/切换走 `dsh plugin` CLI）
+- **红线**：推送/发版（`git push` / tag / Release）须用户明确点名（用户已授权推送以支持 GitHub 安装）；**不发 npm 包**；插件运行时不依赖第三方插件或外部 skills；不手改用户 profile 文件（安装/切换走 `dsh plugin` CLI）
 - **提交纪律**：`git commit --only <精确 pathspec>`；禁裸 `git add -A` / 裸 `git commit`；subject 中文、Type 英文、body 写 why；提交后 push 按用户指令（本仓默认不自动 push）
 
-## 发布
+## 分发（GitHub）
 
-- npm 发布：`npm publish --access public` 于 `packages/dsh-pipeline`（需用户明确授权并已登录 npm）。
-- 发布前核对：`pnpm -r test`、`pnpm pack:check`、`npm view @caleee/dsh-pipeline`、`engines.dsh` 与运行版本。
-- 不自动创建 tag / Release / 市场索引发布。
+- 分发方式：GitHub 仓库 + `path:/packages/dsh-pipeline`（`github:caleee/dsh-plugins#<commit-sha|main>&path:/packages/dsh-pipeline`）；**不发布 npm 包**。
+- 推送前核对：`pnpm -r test`、`pnpm pack:check`（仅用于校验打包清单/本地 tarball，不发布）。
+- 不自动创建 tag / Release / 市场索引。
