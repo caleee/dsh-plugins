@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH Brain capture",
+    "description": "Self-use plugin (private, not listed in the plugin market): after a session turn that used write/exec tools, injects one throttled reminder to file durable facts/lessons and config/credential hints into the local brain inbox. It only reminds; it never writes the inbox itself.",
+    "detail": "docs/DETAIL.md"
+  }
+}

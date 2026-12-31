@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH Brain 线索提醒",
+    "description": "自用型插件（private: true，不进入插件市场）：会话中用过写入/执行类工具后，在回合结束注入一条节流提醒，提示将可跨项目沉淀的事实/教训与配置/凭据线索投递到本地 brain inbox；只提醒，不代写 inbox。",
+    "detail": "docs/DETAIL.md"
+  }
+}

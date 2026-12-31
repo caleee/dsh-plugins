@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="brainCaptureGrad" x1="6" y1="30" x2="30" y2="6" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0EA5E9"/>
+      <stop offset="0.55" stop-color="#6366F1"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+  </defs>
+  <path d="M14.2 8.2c-3 0-5.4 2.1-5.7 4.9-2 .8-3.3 2.6-3.3 4.8 0 2 1.1 3.7 2.8 4.6-.1.5-.2 1.1-.2 1.7 0 3 2.5 5.4 5.6 5.4 1.1 0 2.2-.3 3.1-.9.9.6 1.9.9 3 .9 3.1 0 5.6-2.4 5.6-5.4 0-.6-.1-1.2-.2-1.7 1.8-.9 2.9-2.6 2.9-4.6 0-2.2-1.4-4-3.4-4.8-.3-2.8-2.7-4.9-5.7-4.9-1.6 0-3 .6-4.1 1.7-1-1.1-2.4-1.7-4-1.7Z" stroke="url(#brainCaptureGrad)" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M18 9v17M11 15.5c1.7-.3 3.4.3 4.6 1.6M25 15.5c-1.7-.3-3.4.3-4.6 1.6M11.5 21.5c1.8-.4 3.6.2 4.9 1.7M24.5 21.5c-1.8-.4-3.6.2-4.9 1.7" stroke="url(#brainCaptureGrad)" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="28.8" cy="8.2" r="3.4" fill="#F59E0B"/>
+  <path d="M27.2 8.2h3.2M28.8 6.6v3.2" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round"/>
+</svg>
