@@ -1,6 +1,6 @@
 {
   "name": "@caleee/dsh-pipeline",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Explicit-invocation six-ring work pipeline for DeepSeek Harness: built-in align, plan, execute, simplify, review and finish protocols with host-enforced gates and automatic subagent dispatch.",
   "type": "module",
   "license": "Apache-2.0",

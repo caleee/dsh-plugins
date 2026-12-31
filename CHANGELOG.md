@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-pipeline@0.2.1] - 2026-12-31
+
+### Changed
+
+- README 补充说明自动化发版与市场更新流程：由 LLM 生成版本与 CHANGELOG 计划，再由脚本执行 bump/tag/Release/市场索引，并支持通过 GitHub Action 一键发布。
+
+### Fixed
+
+- README 澄清兼容性说明：官方 dsh-acp 不暴露 ask_user_question（unknown tool），这与 headless 的 NO_PROVIDER 同属缺少 answerer 的情形，避免误导读者的兼容性判断。
+
 ## [0.2.0] - 2026-12-31
 
 首个 GitHub 分发版本（`@caleee/dsh-pipeline`）；不发 npm 包，通过 GitHub tag / commit + `path:/packages/dsh-pipeline` 安装。
