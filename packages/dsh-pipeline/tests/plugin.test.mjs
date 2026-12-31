@@ -716,6 +716,47 @@ test('review baseline uses the declared 审查基准 before the captured start r
   }
 })
 
+test('finish gate result is stable across the finish commit when the declared baseline is a branch', async () => {
+  const gateCommand = `node -e "const fs=require('fs');fs.appendFileSync('gate-runs.txt','x');process.exit(0)"`
+  const cwd = makeProject({ gateCommand })
+  writeFileSync(join(cwd, 'AGENTS.md'), readFileSync(join(cwd, 'AGENTS.md'), 'utf8').replace('- **审查基准**：`HEAD`', '- **审查基准**：`main`'))
+  writeFileSync(join(cwd, 'toy.txt'), 'initial\n')
+  writeFileSync(join(cwd, 'README.md'), '# toy\n')
+  initGit(cwd)
+  const planFile = writePlanFile(cwd, 'plan.md', PLAN_CORE)
+  const subagentText = (spec) => {
+    const prompt = spec.prompt[0].text
+    if (prompt.includes('Role: Standards')) return '## Standards 审查\n\n- 结论: 通过\n- 无发现'
+    if (prompt.includes('Role: Spec')) return '## Spec 审查\n\n- 结论: 通过\n- 无发现'
+    return '## 简化报告\n\n- 简化结果: 已简化\n- 验证: PASS'
+  }
+  const h = await createHarness({ subagentText })
+  const agent = h.agentOf('s-commitbase', cwd)
+  await h.preStep({ agent, turn: 1, messages: [{ source: { kind: 'user' }, content: '/pipeline 做玩具任务' }] })
+  await h.toolResult({ name: 'ask_user_question', agent }, { isError: false, value: { answers: [{ selected: ['确认'], custom: '' }] } })
+  await h.run('start', agent, { planPath: planFile, stage: 'plan' })
+  await h.toolResult({ name: 'exit_plan_mode', agent }, { isError: false, value: { approved: true } })
+  await h.run('advance', agent) // execute
+  writeFileSync(join(cwd, 'toy.txt'), 'initial\nhello from pipeline\n')
+  writeFileSync(join(cwd, 'README.md'), '# toy\n\nupdated\n')
+  await h.run('advance', agent) // simplify (auto)
+  await h.run('advance', agent) // review (auto)
+  const toFinish = await h.run('advance', agent) // finish (gate auto)
+  assert.equal(toFinish.ok, true, JSON.stringify(toFinish))
+  assert.equal(toFinish.stage, 'finish')
+  const gateRuns = readFileSync(join(cwd, 'gate-runs.txt'), 'utf8').length
+
+  // commit the work: the declared branch baseline (main) moves to the new commit
+  execFileSync('git', ['add', '--', 'README.md', 'toy.txt'], { cwd })
+  execFileSync('git', ['commit', '-q', '-m', 'docs: 提交改动'], { cwd })
+  writePlanFile(cwd, 'plan.md', readFileSync(planFile, 'utf8').replace('- **状态**：待办', '- **状态**：已完成'))
+  const done = await h.run('advance', agent)
+  assert.equal(done.ok, true, JSON.stringify(done))
+  assert.equal(done.stage, 'done')
+  // the green gate result must NOT be invalidated by the commit itself
+  assert.equal(readFileSync(join(cwd, 'gate-runs.txt'), 'utf8').length, gateRuns)
+})
+
 test('subagent timeout disposes the activation and reports a timeout failure', async () => {
   const cwd = makeProject()
   const planFile = writePlanFile(cwd, 'plan.md', PLAN_CORE)

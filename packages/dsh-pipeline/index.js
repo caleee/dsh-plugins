@@ -204,6 +204,17 @@ function reviewBaselineOf(state, project) {
   return project?.reviewBaseline || state.baseRef || 'HEAD'
 }
 
+/** Resolve a ref (branch/tag/HEAD) to a fixed commit sha, so later commits do not move the baseline. */
+function resolveCommit(cwd, ref) {
+  const label = String(ref ?? '').trim() || 'HEAD'
+  return gitOutput(cwd, ['rev-parse', '--verify', `${label}^{commit}`], 3000) || ''
+}
+
+/** Resolve the review baseline label to a stable commit for diffing/fingerprinting (fallback: raw label). */
+function resolveBaseline(cwd, label) {
+  return resolveCommit(cwd, label) || label
+}
+
 function hashFile(path) {
   try { return createHash('sha256').update(readFileSync(path)).digest('hex') } catch { return 'missing' }
 }
@@ -443,7 +454,8 @@ async function runReview(ctx, config, agent, state) {
   const session = agent.session
   const startedAt = nowIso()
   const project = readProject(state.cwd)
-  const baseline = reviewBaselineOf(state, project)
+  const baselineLabel = reviewBaselineOf(state, project)
+  const baseline = resolveBaseline(state.cwd, baselineLabel)
   const changed = changedFiles(state.cwd, baseline)
   const changedBefore = [...changed]
   const attempt = Number(state.runs?.review?.attempt ?? 0) + 1
@@ -579,7 +591,7 @@ async function runReview(ctx, config, agent, state) {
   }
   state.runs.review = {
     ...state.runs.review, status: 'succeeded', finishedAt, reportPath,
-    fingerprint,
+    fingerprint, baseline, baselineRef: baseline,
     axes: { standards: { status: 'succeeded' }, spec: { status: 'succeeded' } },
     summary: { standards: tailOf(standardsOut, 800), spec: tailOf(specOut, 800) },
     readOnlyEnforced: {
@@ -624,7 +636,8 @@ async function runFinishGate(ctx, config, agent, state) {
       outputTail: tailOf(`${result.stdout}\n${result.stderr}`.trim(), 4000),
     }
   }
-  record.fingerprint = worktreeFingerprint(state.cwd, reviewBaselineOf(state, project), project)
+  record.baselineRef = resolveBaseline(state.cwd, reviewBaselineOf(state, project))
+  record.fingerprint = worktreeFingerprint(state.cwd, record.baselineRef, project)
   state.finishGate = record
   const line = command
     ? `- 门禁: \`${command}\` → 退出码 ${record.exitCode}（${record.ok ? 'PASS' : record.timedOut ? 'FAIL，超时' : 'FAIL'}，${startedAt}）`
@@ -995,7 +1008,8 @@ export function apply(ctx, rawConfig = {}) {
 
           // finish advance: automatically (re)run the gate command when there is no green result
           if (action === 'advance' && st.stage === 'finish') {
-            const currentFp = worktreeFingerprint(st.cwd, reviewBaselineOf(st, project), project)
+            const finishBaseline = st.finishGate?.baselineRef || resolveBaseline(st.cwd, reviewBaselineOf(st, project))
+            const currentFp = worktreeFingerprint(st.cwd, finishBaseline, project)
             const fresh = st.finishGate?.ok === true && st.finishGate?.planPath === st.planPath
               && st.finishGate?.fingerprint === currentFp
             if (!fresh) {
@@ -1008,7 +1022,11 @@ export function apply(ctx, rawConfig = {}) {
           const planPath = args?.planPath ? resolve(String(args.planPath)) : st.planPath
           const planText = readPlan(planPath)
           const reviewReportPath = st.runs?.review?.reportPath ?? null
-          const currentFingerprint = worktreeFingerprint(st.cwd, reviewBaselineOf(st, project), project)
+          const resolvedBaseline = resolveBaseline(st.cwd, reviewBaselineOf(st, project))
+          const reviewBaseline = st.runs?.review?.baselineRef || resolvedBaseline
+          const finishBaseline = st.finishGate?.baselineRef || resolvedBaseline
+          const reviewFingerprint = worktreeFingerprint(st.cwd, reviewBaseline, project)
+          const finishFingerprint = worktreeFingerprint(st.cwd, finishBaseline, project)
           const { state, result } = decideAction(st, args, {
             planPath,
             planText,
@@ -1016,8 +1034,8 @@ export function apply(ctx, rawConfig = {}) {
             template: readTextFile(TEMPLATE_FILE),
             alignAnswered,
             reviewReportExists: reviewReportPath ? existsSync(reviewReportPath) : undefined,
-            reviewFingerprint: currentFingerprint,
-            finishFingerprint: currentFingerprint,
+            reviewFingerprint,
+            finishFingerprint,
           })
           let currentState = state
           let finalResult = result
@@ -1035,7 +1053,8 @@ export function apply(ctx, rawConfig = {}) {
               : currentState.stage === 'review'
                 ? currentState.runs?.review?.status !== 'succeeded'
                 : !(currentState.finishGate?.ok === true && currentState.finishGate?.planPath === currentState.planPath
-                  && currentState.finishGate?.fingerprint === worktreeFingerprint(currentState.cwd, reviewBaselineOf(currentState, project), project))
+                  && currentState.finishGate?.fingerprint === worktreeFingerprint(currentState.cwd,
+                    currentState.finishGate?.baselineRef || resolveBaseline(currentState.cwd, reviewBaselineOf(currentState, project)), project))
             if (needRun) {
               const outcome = await runRing(ctx, config, agent, currentState, currentState.stage)
               currentState = loadState(session.id, currentState.cwd)
