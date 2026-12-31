@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 文档：补充官方 `dsh-acp` 不提供 `ask_user_question`（`unknown tool`）与 headless 无 answerer 的兼容说明（`README`）。
+
 ## [0.2.0] - 2026-12-31
 
 首个 GitHub 分发版本（`@caleee/dsh-pipeline`）；不发 npm 包，通过 GitHub tag / commit + `path:/packages/dsh-pipeline` 安装。

@@ -62,7 +62,7 @@ pnpm release:check    # 版本/CHANGELOG/tag/市场索引一致性（--strict �
   ```
   市场按版本列出可安装的精确 commit，不会触发 npm 安装。
 - **发布流程与规则**：详见 [docs/RELEASING.md](docs/RELEASING.md)；CI 含 `pnpm release:check`（校验版本、CHANGELOG、tag、市场索引与源 commit 一致）。
-- **兼容提示**：`align` 实答门与 `plan` 审批兜底依赖 `ask_user_question` 的 answerer；官方 `dsh-acp`（无 elicitation）与 headless 默认无 answerer，会返回 `NO_PROVIDER`，此时需改用 Desktop/Web 或带 elicitation 的 ACP 桥，或由用户明确逃生语后 `override`。
+- **兼容提示**：`align` 实答门与 `plan` 审批兜底依赖 `ask_user_question` 的 answerer；官方 `dsh-acp` 不提供 `ask_user_question`（`unknown tool`），headless 等无 answerer 环境可能返回 `NO_PROVIDER`；此时需改用 Desktop/Web 或带 elicitation 的 ACP 桥，或由用户明确逃生语后 `override`。
 
 ## License
 
