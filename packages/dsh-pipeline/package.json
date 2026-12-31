@@ -1,0 +1,68 @@
+{
+  "name": "@caleee/dsh-pipeline",
+  "version": "0.2.0",
+  "description": "Explicit-invocation six-ring work pipeline for DeepSeek Harness: built-in align, plan, execute, simplify, review and finish protocols with host-enforced gates and automatic subagent dispatch.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "caleee",
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "pipeline",
+    "workflow",
+    "subagent"
+  ],
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "lib.js",
+    "protocol",
+    "skill",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.2"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/caleee/dsh-plugins.git",
+    "directory": "packages/dsh-pipeline"
+  },
+  "homepage": "https://github.com/caleee/dsh-plugins/tree/main/packages/dsh-pipeline#readme",
+  "bugs": {
+    "url": "https://github.com/caleee/dsh-plugins/issues"
+  }
+}

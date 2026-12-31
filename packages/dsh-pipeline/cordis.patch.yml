@@ -1,0 +1,4 @@
+# Mount the six-ring built-in pipeline orchestrator into a DSH profile.
+- insert:
+    - id: dsh-pipeline
+      name: "@caleee/dsh-pipeline"

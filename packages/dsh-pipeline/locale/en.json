@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH pipeline",
+    "description": "Explicit-invocation six-ring work pipeline for DeepSeek Harness. Starts only when your own message begins with /pipeline or clearly asks to run the pipeline (走流水线); normal tasks stay untouched. Built-in align, plan, execute, simplify, review and finish protocols, host-enforced gates, and automatic subagent dispatch (simplify and dual-axis review). Finish runs the project's declared gate command and enforces a commit convention. State lives in $DSH_HOME/pipeline/<sessionId>.json; model requests and gate commands run only while the pipeline is active. Turning the plugin off restores normal tool behavior.",
+    "detail": "docs/DETAIL.md"
+  }
+}

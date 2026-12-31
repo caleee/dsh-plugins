@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH 工作流水线",
+    "description": "DeepSeek Harness 的显式触发六环工作流水线。只有用户消息以 /pipeline 开头或明确说「走流水线 / 走 pipeline」才启动，普通任务不受影响。内置 align、plan、execute、simplify、review、finish 协议、宿主硬门与自动子代理调度（简化子代理与双轴审查子代理）；收尾自动运行项目声明的门禁命令并校验提交规范。状态存于 $DSH_HOME/pipeline/<sessionId>.json；仅流水线活跃时发起模型请求与门禁命令；关闭插件即恢复普通工具行为。",
+    "detail": "docs/DETAIL.md"
+  }
+}
