@@ -837,3 +837,49 @@ export function runPrecheck(state, { planPath, planExists = true } = {}) {
   if (!planExists) return { ok: false, reason: `计划文件不存在：${selected}` }
   return { ok: true, ring, planPath: selected }
 }
+
+/**
+ * Validate a built-in child subagent's final report before accepting it.
+ * Guards against a reminder/steer acknowledgement (e.g. brain-capture) replacing the real
+ * report: such a text contains no role heading/conclusion. Review reports must start with
+ * their role heading and contain a `结论:` line.
+ */
+export function validateSubagentReport(role, text) {
+  const s = String(text ?? '').trim()
+  if (!s) return { ok: false, reason: '子代理返回空报告' }
+  if (role === 'standards' || role === 'spec') {
+    const heading = role === 'standards' ? /##\s*Standards\s*审查/i : /##\s*Spec\s*审查/i
+    const polluted = /忽略本条提示|本条提示可忽略|brain center intake|brain inbox add/i.test(s)
+    if (!heading.test(s)) {
+      return {
+        ok: false,
+        reason: polluted
+          ? '子代理输出是无审查结论的提醒确认文本（可能被 brain-capture/steer 提醒污染），报告不可用；请重试'
+          : `子代理输出缺少角色报告标题（${role === 'standards' ? '## Standards 审查' : '## Spec 审查'}），无法确认是有效审查报告`,
+      }
+    }
+    if (!/结论\s*[:：]/.test(s)) return { ok: false, reason: '审查报告缺少「结论:」行，无法确认是有效审查报告' }
+    return { ok: true }
+  }
+  if (role === 'simplify') {
+    if (/忽略本条提示|本条提示可忽略/.test(s) && !/简化/.test(s)) {
+      return { ok: false, reason: '子代理输出是提醒确认文本，不是简化报告' }
+    }
+    return { ok: true }
+  }
+  return { ok: true }
+}
+
+/** Whether another review attempt is allowed by the configured cap (default 3). */
+export function reviewAttemptAllowed(attempt, maxAttempts = 3) {
+  const max = Number.isFinite(Number(maxAttempts)) && Number(maxAttempts) > 0 ? Math.floor(Number(maxAttempts)) : 3
+  return Number(attempt) <= max
+}
+
+/** Whether an in-flight ring guard entry is older than the configured timeout budget. */
+export function isActiveRunStale(entry, nowMs = Date.now(), maxAgeMs = 0) {
+  if (!entry || typeof entry !== 'object') return true
+  const at = Number(entry.at)
+  if (!Number.isFinite(at)) return true
+  return maxAgeMs > 0 ? (nowMs - at) > maxAgeMs : false
+}

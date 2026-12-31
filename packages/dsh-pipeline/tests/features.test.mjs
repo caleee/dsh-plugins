@@ -4,6 +4,7 @@ import {
   upsertSection, appendToSection, parsePipelineDeclaration, extractText, parseAskAnswers,
   countAnsweredQuestions, hasApprovalAnswer, checkCommitMessage, parsePorcelainPaths, runPrecheck, decideAction,
   isPlanDone, sectionsOf, reviewRecordCheck, simplifyRecordCheck,
+  validateSubagentReport, reviewAttemptAllowed, isActiveRunStale,
 } from '../lib.js'
 
 const base = (over = {}) => ({
@@ -225,4 +226,20 @@ test('binding the first plan path keeps an approval obtained before binding', ()
   )
   assert.equal(approvedFirst.state.planPath, '/tmp/p.md')
   assert.equal(approvedFirst.state.planApproved, true)
+})
+
+test('subagent report validation, review attempt cap and stale in-flight guard', () => {
+  assert.equal(validateSubagentReport('standards', '## Standards 审查\n\n- 结论: 通过\n- Findings: 无').ok, true)
+  assert.equal(validateSubagentReport('spec', '## Spec 审查\n\n- 结论: 需修改（P1×1）').ok, true)
+  assert.equal(validateSubagentReport('standards', '本轮只读审查未修改任何文件，无需 brain center intake；忽略本条提示。').ok, false)
+  assert.equal(validateSubagentReport('standards', '## Standards 审查\n\n没有结论行').ok, false)
+  assert.equal(validateSubagentReport('simplify', '## 简化报告\n\n- 简化结果: 已简化').ok, true)
+  assert.equal(validateSubagentReport('simplify', '无需执行 brain center intake；忽略本条提示。').ok, false)
+  assert.equal(reviewAttemptAllowed(3, 3), true)
+  assert.equal(reviewAttemptAllowed(4, 3), false)
+  assert.equal(reviewAttemptAllowed(2), true)
+  assert.equal(reviewAttemptAllowed(4), false)
+  assert.equal(isActiveRunStale({ ring: 'review', at: 1000 }, 2000, 500), true)
+  assert.equal(isActiveRunStale({ ring: 'review', at: 1000 }, 1200, 500), false)
+  assert.equal(isActiveRunStale(null, 1000, 500), true)
 })

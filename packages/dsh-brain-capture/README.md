@@ -51,6 +51,7 @@ dsh --profile <profile> --dump-config | grep -n dsh-brain-capture
 - **失败不打断会话**：标记写入失败、`steer` 失败等只 `ctx.logger.warn`；`steer` 失败会回滚刚创建的标记，下一回合可重试。
 - **不扫描对话文字**：只读取工具参数与结果文本块，不依赖 transcript 文件（与 CC 钩子扫描 transcript 尾部不同）。
 - **会话级语义**：动作标记与配置/凭据命中状态（`acted`/`sensitive`）在整个 session 内累积，不按 turn 重置。
+- **跳过子代理会话**：`origin=subagent` 的子代理（如 dsh-pipeline 的 simplify / review 子代理）不提醒、不写 marker；子代理的最终文本会被父流程当作报告，提醒注入会污染报告。
 
 ## 配置
 

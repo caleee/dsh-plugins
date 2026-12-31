@@ -91,11 +91,14 @@ dsh --profile <profile> --dump-config | grep -n dsh-pipeline
         simplifyTimeoutMs: 900000    # 简化子代理超时，默认 15 分钟
         reviewTimeoutMs: 1200000     # 双轴审查子代理超时，默认 20 分钟
         gateTimeoutMs: 600000        # 收尾门禁命令超时，默认 10 分钟
+        reviewMaxAttempts: 3         # review 自动重审上限（防无界循环），默认 3
         subagentProvider: ""         # 子代理模型 provider；空 = 宿主当前 provider
         subagentModel: ""            # 子代理模型 id（空 = 宿主当前模型；可含 "/"，如 opencode-go/deepseek-v4.1-flash）
 ```
 
 > 这些键由 `apply(ctx, config)` 读取（当前未导出 `Config` schema，不做加载期校验；非法值回退默认）。
+>
+> **防跑飞**：review 子代理报告必须是角色格式（首行 `## Standards 审查` / `## Spec 审查`，含 `- 结论:` 行），否则判该轴失败（不会把提醒确认文本写成报告）；连续重审超过 `reviewMaxAttempts`（默认 3）后 `run` 返回 `REVIEW_MAX_ATTEMPTS_EXCEEDED`，不再派发，由用户裁决（把 findings 记入计划遗留并明确 override，或调高上限）；`stop`/`start` 会清理中断遗留的 in-flight 守卫与 `running` 记录。
 
 ## 版本与发布
 

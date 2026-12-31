@@ -79,3 +79,10 @@ export function markerFileName(sessionId) {
   if (/^[A-Za-z0-9_-]+$/.test(raw)) return raw
   return encodeURIComponent(raw).replace(/\./g, '%2E')
 }
+
+/** Subagent sessions never get the reminder: their final text is consumed as a report by
+ * the parent workflow (e.g. dsh-pipeline review), and a steer turn would replace it. */
+export function isSubagentSession(session) {
+  const origin = session?.header?.origin ?? session?.origin
+  return origin === 'subagent'
+}

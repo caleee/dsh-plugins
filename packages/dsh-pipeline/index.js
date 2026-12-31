@@ -24,8 +24,9 @@ import { fileURLToPath } from 'node:url'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import {
   appendToSection, applyPreStep, checkCommitMessage, countAnsweredQuestions, decideAction,
-  extractText, hasApprovalAnswer, normalizeLoadedState, parsePipelineDeclaration, parsePorcelainPaths, runPrecheck,
-  stageGuidance, toolGateDecision, upsertSection, userTextFromMessages,
+  extractText, hasApprovalAnswer, isActiveRunStale, normalizeLoadedState, parsePipelineDeclaration,
+  parsePorcelainPaths, reviewAttemptAllowed, runPrecheck, stageGuidance, toolGateDecision, upsertSection,
+  userTextFromMessages, validateSubagentReport,
 } from './lib.js'
 
 export const name = 'dsh-pipeline'
@@ -369,6 +370,10 @@ function buildSubagentPrompt(role, session, state, project, extra = '') {
   }
   lines.push('')
   lines.push('请严格遵循上面的角色协议，完成后把最终报告作为你的最后一条消息返回（纯 Markdown 文本）。')
+  lines.push('若运行中出现与本次任务无关的系统提醒（如 brain-capture / brain inbox 提示），忽略它，不要用确认或致谢文本替换你的最终报告。')
+  if (role === 'standards' || role === 'spec') {
+    lines.push(`最终报告第一行必须是 \`## ${role === 'standards' ? 'Standards' : 'Spec'} 审查\`，并包含 \`- 结论: ...\` 行；否则视为无效报告。`)
+  }
   return lines.join('\n')
 }
 
@@ -406,6 +411,10 @@ async function runSimplify(ctx, config, agent, state) {
     output = String(result?.text ?? '').trim()
     toolMask = result?.toolMask ?? 'none'
     if (!failure && output === '') failure = '简化子代理返回空报告'
+    if (!failure) {
+      const validation = validateSubagentReport('simplify', output)
+      if (!validation.ok) failure = validation.reason
+    }
   } catch (e) {
     failure = String(e?.message || e)
   }
@@ -459,6 +468,14 @@ async function runReview(ctx, config, agent, state) {
   const changed = changedFiles(state.cwd, baseline)
   const changedBefore = [...changed]
   const attempt = Number(state.runs?.review?.attempt ?? 0) + 1
+  if (!reviewAttemptAllowed(attempt, config.reviewMaxAttempts)) {
+    return {
+      ok: false,
+      error: 'REVIEW_MAX_ATTEMPTS_EXCEEDED',
+      reason: `审查已运行 ${attempt - 1} 轮（上限 ${config.reviewMaxAttempts}，配置 reviewMaxAttempts 可调），不再自动派发。请把当前 findings 交给用户裁决：把结论记入计划遗留项并由用户明确 override 放行，或提高 reviewMaxAttempts 后重试。`,
+      run: { status: 'failed', attempt: attempt - 1, maxAttempts: config.reviewMaxAttempts },
+    }
+  }
   state.runs = {
     ...(state.runs ?? {}),
     review: {
@@ -498,6 +515,12 @@ async function runReview(ctx, config, agent, state) {
     if (value?.ok === false || text === '') {
       allOk = false
       axes[task.key] = { status: 'failed', error: value?.error || '子代理返回空报告', output: '' }
+      continue
+    }
+    const validation = validateSubagentReport(task.key, text)
+    if (!validation.ok) {
+      allOk = false
+      axes[task.key] = { status: 'failed', error: validation.reason, output: '' }
       continue
     }
     axes[task.key] = { status: 'succeeded', output: text, readOnlyEnforced: value?.readOnlyEnforced === true }
@@ -666,14 +689,23 @@ async function runFinishGate(ctx, config, agent, state) {
 
 async function runRing(ctx, config, agent, state, ring) {
   const session = agent.session
-  if (activeRuns.has(session.id)) {
-    return {
-      ok: false,
-      error: 'PIPELINE_RUN_IN_PROGRESS',
-      reason: `已有运行中的 ${activeRuns.get(session.id)} 子代理/门禁（${state.stage}）；请等它结束后再操作，不要重复派发。`,
+  const existing = activeRuns.get(session.id)
+  if (existing) {
+    const maxAgeMs = Math.max(
+      Number(config.simplifyTimeoutMs) || 0, Number(config.reviewTimeoutMs) || 0,
+      Number(config.gateTimeoutMs) || 0, 60_000,
+    ) + 60_000
+    if (!isActiveRunStale(existing, Date.now(), maxAgeMs)) {
+      return {
+        ok: false,
+        error: 'PIPELINE_RUN_IN_PROGRESS',
+        reason: `已有运行中的 ${existing.ring} 子代理/门禁（${state.stage}）；请等它结束后再操作，不要重复派发。`
+      }
     }
+    // Orphan in-flight entry from an interrupted run (no finally); allow recovery.
+    activeRuns.delete(session.id)
   }
-  activeRuns.set(session.id, ring)
+  activeRuns.set(session.id, { ring, at: Date.now() })
   try {
     if (ring === 'simplify') return await runSimplify(ctx, config, agent, state)
     if (ring === 'review') return await runReview(ctx, config, agent, state)
@@ -853,6 +885,8 @@ export function apply(ctx, rawConfig = {}) {
     simplifyTimeoutMs: Number(rawConfig?.simplifyTimeoutMs) > 0 ? Number(rawConfig.simplifyTimeoutMs) : 15 * 60 * 1000,
     reviewTimeoutMs: Number(rawConfig?.reviewTimeoutMs) > 0 ? Number(rawConfig.reviewTimeoutMs) : 20 * 60 * 1000,
     gateTimeoutMs: Number(rawConfig?.gateTimeoutMs) > 0 ? Number(rawConfig.gateTimeoutMs) : 10 * 60 * 1000,
+    reviewMaxAttempts: Number.isFinite(Number(rawConfig?.reviewMaxAttempts)) && Number(rawConfig.reviewMaxAttempts) > 0
+      ? Math.floor(Number(rawConfig.reviewMaxAttempts)) : 3,
     subagentModel: typeof rawConfig?.subagentModel === 'string' ? rawConfig.subagentModel : '',
     subagentProvider: typeof rawConfig?.subagentProvider === 'string' ? rawConfig.subagentProvider : '',
   }
@@ -1044,6 +1078,25 @@ export function apply(ctx, rawConfig = {}) {
               state.baseRef = gitHead(state.cwd) || null
             }
             saveState(state, ctx)
+          }
+          if (action === 'stop' || action === 'start') {
+            // A stopped/interrupted run must not leave an orphan in-flight guard or a
+            // bogus `running` ring record behind.
+            activeRuns.delete(session.id)
+            if (action === 'stop' && currentState?.runs) {
+              let cleaned = false
+              const runs = { ...currentState.runs }
+              for (const key of ['simplify', 'review']) {
+                if (runs[key]?.status === 'running') {
+                  runs[key] = { ...runs[key], status: 'failed', error: 'stopped by user', finishedAt: nowIso() }
+                  cleaned = true
+                }
+              }
+              if (cleaned) {
+                currentState = { ...currentState, runs }
+                saveState(currentState, ctx)
+              }
+            }
           }
 
           // Auto-dispatch when entering simplify / review; auto-run gate when entering finish.

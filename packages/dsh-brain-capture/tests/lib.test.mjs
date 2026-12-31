@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  ACTION_TOOLS, CONFIG_RE, configTouched, isActionTool, markerFileName, normalizeRoot, reminderText,
+  ACTION_TOOLS, CONFIG_RE, configTouched, isActionTool, isSubagentSession, markerFileName, normalizeRoot, reminderText,
 } from '../lib.js'
 
 test('isActionTool recognizes write/exec tools and ignores read-only tools', () => {
@@ -58,4 +58,11 @@ test('markerFileName keeps safe session ids and encodes unsafe ids', () => {
     const name = markerFileName(unsafe)
     assert.ok(name && !name.includes('/') && !name.includes('\\') && !name.includes('..'), unsafe)
   }
+})
+
+test('isSubagentSession detects subagent origin', () => {
+  assert.equal(isSubagentSession({ header: { origin: 'subagent' } }), true)
+  assert.equal(isSubagentSession({ origin: 'subagent' }), true)
+  assert.equal(isSubagentSession({ header: {} }), false)
+  assert.equal(isSubagentSession({}), false)
 })

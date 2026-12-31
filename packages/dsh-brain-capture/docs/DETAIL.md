@@ -45,6 +45,7 @@ brain 是跨项目知识库，线索需要在任务结束前回流；但每个�
 - DSH `>=0.4.0-rc.2 <0.5.0`，Node `^24.22.3 || >=26.13.1`；依赖 `@deepseek-ai/dsh-llm`（peer）。
 - 工具名单按 DSH 0.4 工具目录维护（写入/执行/终端控制类；office 渲染/转换类文档工具不纳入）；DSH 新增写入/执行类工具时需同步 `lib.js` 的 `ACTION_TOOLS`（`tests/lib.test.mjs` 固定当前名单）。
 - 会话级语义：一个长 session 内只在首次有动作的回合提醒一次；若首次提醒后用户继续做新的实质工作，不会再次提醒（与 CC 版会话级节流一致）。
+- 跳过子代理会话：`isSubagentSession(session)` 检查 `header.origin`/`origin` 为 `subagent` 时，`tools/result` 记录与 `agent/turn-stopping` 提醒都不执行（不写 marker）；避免 dsh-pipeline 等父流程把子代理的最终文本当报告时被提醒确认文本替换。
 - 不保证提醒被模型采纳；是否投递、投什么由 agent 按 brain skill 判定。
 - `source.kind = "brain-capture"` 是 merge-extensible 的未知 kind，宿主按未知来源透传；纯 JS 插件不声明 TS 类型合并。
 

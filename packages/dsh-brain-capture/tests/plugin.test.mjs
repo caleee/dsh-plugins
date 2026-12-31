@@ -9,7 +9,7 @@ import { join } from 'node:path'
 const plugin = await import('../index.js')
 const { apply } = plugin
 
-function createHarness({ sessionId = 'session-test-1', config = {} } = {}) {
+function createHarness({ sessionId = 'session-test-1', config = {}, subagent = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'dsh-brain-capture-'))
   const warnings = []
   const steered = []
@@ -19,7 +19,7 @@ function createHarness({ sessionId = 'session-test-1', config = {} } = {}) {
     on: (event, handler) => { handlers.set(event, handler) },
   }
   apply(ctx, { brainRoot: '/opt/brain', cacheDir: root, ...config })
-  const session = { id: sessionId }
+  const session = { id: sessionId, ...(subagent ? { header: { origin: 'subagent' } } : {}) }
   const agent = {
     session,
     failSteer: false,
@@ -186,4 +186,13 @@ test('marker write failure still steers once and logs a warning', async (t) => {
   assert.ok(second.warnings.some((line) => /marker write failed/.test(line)))
   await second.stop()
   assert.equal(second.steered.length, 1)
+})
+
+test('subagent sessions are ignored: no reminder and no marker', async (t) => {
+  const h = createHarness({ sessionId: 'session-child', subagent: true })
+  t.after(h.cleanup)
+  h.tool('write', { path: '/tmp/a.txt' })
+  await h.stop()
+  assert.equal(h.steered.length, 0)
+  assert.equal(existsSync(join(h.root, 'brain-capture', 'session-child')), false)
 })

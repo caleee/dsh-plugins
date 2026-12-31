@@ -20,7 +20,7 @@ import { mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'nod
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import { configTouched, isActionTool, markerFileName, reminderText } from './lib.js'
+import { configTouched, isActionTool, isSubagentSession, markerFileName, reminderText } from './lib.js'
 
 export const name = 'dsh-brain-capture'
 
@@ -76,7 +76,7 @@ export function apply(ctx, config = {}) {
   ctx.on('tools/result', (exec, result) => {
     try {
       const session = exec?.agent?.session
-      if (!session) return
+      if (!session || isSubagentSession(session)) return
       const current = stateFor(session)
       if (isActionTool(exec?.name)) current.acted = true
       if (!current.sensitive && configTouched(exec?.arguments, result)) current.sensitive = true
@@ -88,7 +88,7 @@ export function apply(ctx, config = {}) {
   ctx.on('agent/turn-stopping', async ({ agent } = {}) => {
     try {
       const session = agent?.session
-      if (!session) return
+      if (!session || isSubagentSession(session)) return
       const current = stateFor(session)
       if (!current.acted || current.reminded) return
       const filename = markerFileName(session.id)

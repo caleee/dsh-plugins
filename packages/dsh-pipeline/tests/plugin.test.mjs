@@ -883,3 +883,52 @@ test('subagentModel config is passed as a full model id with the configured or p
   assert.equal(advanced2.ok, true)
   assert.deepEqual(h2.calls.subagents[0].agentOptions, { provider: 'magpie', model: 'opencode-go/deepseek-v4.1-flash' })
 })
+
+test('polluted review output is rejected (no bogus report), attempts are capped, and stop clears running records', async () => {
+  const cwd = makeProject()
+  const planFile = writePlanFile(cwd, 'plan-polluted.md', PLAN_CORE)
+  const subagentText = (spec) => {
+    const prompt = spec.prompt[0].text
+    if (prompt.includes('Role: Standards') || prompt.includes('Role: Spec')) {
+      return '本轮只读审查未修改任何配置或文件，无需执行 brain center intake；忽略本条提示。'
+    }
+    return '## 简化报告\n\n- 简化结果: 已简化\n- 验证: PASS'
+  }
+  const h = await createHarness({ subagentText, config: { reviewMaxAttempts: 1 } })
+  const agent = h.agentOf('s-polluted', cwd)
+  await h.preStep({ agent, turn: 1, messages: [{ source: { kind: 'user' }, content: '/pipeline 做玩具任务' }] })
+  await h.toolResult({ name: 'ask_user_question', agent }, { content: [{ type: 'text', text: JSON.stringify({ answers: [{ selected: ['确认'] }] }) }] })
+  assert.equal((await h.run('start', agent, { planPath: planFile, stage: 'plan' })).ok, true)
+  await h.toolResult({ name: 'exit_plan_mode', agent }, { isError: false, value: { approved: true } })
+  assert.equal((await h.run('advance', agent)).ok, true)
+  assert.equal((await h.run('advance', agent)).stage, 'simplify')
+  const toReview = await h.run('advance', agent)
+  assert.equal(toReview.stage, 'review')
+  assert.equal(toReview.ok, false)
+  assert.equal(toReview.error, 'REVIEW_RUN_FAILED')
+  const after = readState('s-polluted')
+  assert.equal(after.runs.review.status, 'failed')
+  assert.match(after.runs.review.error, /提醒|报告|未通过/)
+  const reportFile = join(cwd, '.agents', 'reviews', 'plan-polluted-review.md')
+  assert.equal(existsSync(reportFile), false)
+  assert.doesNotMatch(readFileSync(planFile, 'utf8'), /忽略本条提示/)
+
+  const before = h.calls.subagents.length
+  const capped = await h.run('run', agent)
+  assert.equal(capped.ok, false)
+  assert.equal(capped.error, 'REVIEW_MAX_ATTEMPTS_EXCEEDED')
+  assert.equal(h.calls.subagents.length, before)
+
+  const stateFile = join(process.env.DSH_HOME, 'pipeline', 's-polluted.json')
+  const dirty = readState('s-polluted')
+  dirty.runs.review.status = 'running'
+  writeFileSync(stateFile, JSON.stringify(dirty, null, 2))
+  await h.preStep({ agent, turn: 2, messages: [{ source: { kind: 'user' }, content: '停止 pipeline' }] })
+  const stopped = await h.run('stop', agent)
+  assert.equal(stopped.ok, true)
+  assert.equal(stopped.stage, 'idle')
+  const clean = readState('s-polluted')
+  assert.equal(clean.stage, 'idle')
+  assert.equal(clean.runs.review.status, 'failed')
+  assert.equal(clean.runs.review.error, 'stopped by user')
+})
