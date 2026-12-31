@@ -109,10 +109,6 @@ export function isPrivatePlugin(plugin) {
   return plugin?.pkg?.private === true
 }
 
-export function pluginType(plugin) {
-  return isPrivatePlugin(plugin) ? 'private' : 'market'
-}
-
 export function pickPlugin(plugins, wanted) {
   if (!wanted) {
     if (plugins.length === 1) return plugins[0]
@@ -169,21 +165,15 @@ export function releasedVersionsFromTags(config, name, tagList = []) {
     .sort((a, b) => compareSemver(b.version, a.version))
 }
 
-/** Highest released version of a plugin according to existing tags, or null. */
-export function latestReleasedVersion(config, name, tagList = []) {
-  return releasedVersionsFromTags(config, name, tagList)[0]?.version ?? null
-}
-
 export function changelogHeadingFor(config, name, version) {
   return config.changelogHeadingFormat.replaceAll('{name}', name).replaceAll('{version}', version)
 }
 
-/** Changelog heading labels for a plugin version: canonical, legacy mapping, then bare version (old releases). */
+/** Changelog heading labels for a plugin version: canonical, then explicit legacy mapping only. */
 export function changelogHeadingCandidates(config, name, version) {
   const list = [changelogHeadingFor(config, name, version)]
   const legacy = config.legacyChangelogHeadings?.[name]?.[version]
   if (legacy && !list.includes(legacy)) list.push(legacy)
-  if (!list.includes(version)) list.push(version)
   return list
 }
 

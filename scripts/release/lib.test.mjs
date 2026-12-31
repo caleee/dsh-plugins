@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url'
 import {
   addMarketVersion, bumpVersion, buildReleaseNotes, changelogHeadingCandidates, changelogHeadingFor,
   compareSemver, deterministicChangelogBody, emptyMarketIndex, ensureMarketPlugin, findChangelogSection,
-  formatChangelogParts, formatCommitMessage, isDocsOnlyFile, latestReleasedVersion, loadConfig, parseChangelog,
-  parseCommitLog, pluginType, isPrivatePlugin, releasedVersionsFromTags, suggestedBump, tagCandidates, tagFor,
+  formatChangelogParts, formatCommitMessage, isDocsOnlyFile, loadConfig, parseChangelog,
+  parseCommitLog, isPrivatePlugin, releasedVersionsFromTags, suggestedBump, tagCandidates, tagFor,
   upsertReleaseSection, validateNextVersion,
 } from './lib.mjs'
 import { generatePlanWithLlm } from './llm.mjs'
@@ -32,6 +32,8 @@ test('config: multi-plugin tag + legacy tag resolution', () => {
   assert.deepEqual(tagCandidates(config, '@caleee/other', '0.1.0'), ['@caleee/other@0.1.0'])
   assert.equal(changelogHeadingFor(config, '@caleee/dsh-pipeline', '0.2.1'), '@caleee/dsh-pipeline@0.2.1')
   assert.ok(changelogHeadingCandidates(config, '@caleee/dsh-pipeline', '0.2.0').includes('0.2.0'))
+  // Bare-version headings must not leak across plugins: only explicit legacy mappings opt in.
+  assert.deepEqual(changelogHeadingCandidates(config, '@caleee/other', '0.2.0'), ['@caleee/other@0.2.0'])
 })
 
 test('parseCommitLog + deterministic changelog/bump', () => {
@@ -132,31 +134,27 @@ test('validateNextVersion enforces SemVer, > current version and > market latest
   assert.throws(() => validateNextVersion({ currentVersion: '0.1.0', nextVersion: '0.1.1', marketLatest: '0.2.0', latestLabel: '最近已发布版本' }), /必须大于最近已发布版本 0\.2\.0/)
 })
 
-test('pluginType classifies private: true as self-use and everything else as market', () => {
-  assert.equal(pluginType({ pkg: {} }), 'market')
-  assert.equal(pluginType({ pkg: { private: false } }), 'market')
-  assert.equal(pluginType({ pkg: { private: true } }), 'private')
-  assert.equal(isPrivatePlugin({ pkg: { private: true } }), true)
+test('isPrivatePlugin classifies private: true as self-use and everything else as market', () => {
   assert.equal(isPrivatePlugin({ pkg: {} }), false)
-  assert.equal(pluginType(null), 'market')
+  assert.equal(isPrivatePlugin({ pkg: { private: false } }), false)
+  assert.equal(isPrivatePlugin({ pkg: { private: true } }), true)
+  assert.equal(isPrivatePlugin(null), false)
 })
 
-test('releasedVersionsFromTags/latestReleasedVersion read canonical and legacy tags', () => {
+test('releasedVersionsFromTags reads canonical, legacy and custom-format tags', () => {
   const config = loadConfig(ROOT)
   const tags = ['@caleee/dsh-pipeline@0.2.1', '@caleee/dsh-pipeline@0.2.2', '@caleee/dsh-pipeline@0.2.0', 'v0.2.0', '@caleee/other@1.0.0']
   const released = releasedVersionsFromTags(config, '@caleee/dsh-pipeline', tags)
   assert.deepEqual(released.map((item) => item.version), ['0.2.2', '0.2.1', '0.2.0'])
   assert.equal(released[0].tag, '@caleee/dsh-pipeline@0.2.2')
   assert.equal(released[2].tag, '@caleee/dsh-pipeline@0.2.0')
-  assert.equal(latestReleasedVersion(config, '@caleee/dsh-pipeline', tags), '0.2.2')
   assert.deepEqual(releasedVersionsFromTags(config, '@caleee/dsh-pipeline', ['v0.2.0']), [{ version: '0.2.0', tag: 'v0.2.0' }])
-  assert.equal(latestReleasedVersion(config, '@caleee/dsh-pipeline', []), null)
-  assert.equal(latestReleasedVersion(config, '@caleee/unknown', tags), null)
+  assert.deepEqual(releasedVersionsFromTags(config, '@caleee/dsh-pipeline', []), [])
+  assert.deepEqual(releasedVersionsFromTags(config, '@caleee/unknown', tags), [])
   assert.deepEqual(releasedVersionsFromTags(config, '@caleee/dsh-pipeline', tags.join('\n')).map((item) => item.version), ['0.2.2', '0.2.1', '0.2.0'])
   const custom = { ...config, tagFormat: '{name}-v{version}', legacyTags: {} }
   const customTags = ['@caleee/custom-v0.2.0', '@caleee/custom-v0.2.0-rc.1', '@caleee/custom-v0.1.0', 'v9.9.9']
   assert.deepEqual(releasedVersionsFromTags(custom, '@caleee/custom', customTags).map((item) => item.version), ['0.2.0', '0.2.0-rc.1', '0.1.0'])
-  assert.equal(latestReleasedVersion(custom, '@caleee/custom', customTags), '0.2.0')
 })
 
 test('formatCommitMessage keeps subjects short/single-line/Chinese and rejects overlong templates', () => {

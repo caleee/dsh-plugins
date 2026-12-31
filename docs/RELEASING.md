@@ -66,7 +66,7 @@
    - Workflow 输入：`plugin`（必填，市场型/自用型均可）、`bump`（`auto|patch|minor|major`，表单默认 `auto`；`version` 为空时用）、`version`（可选，覆盖 bump）、`notes`（agent-LLM 审核后的 changelog/notes 正文）、`use_llm`（true 时由 Action 自身调 LLM，需配置 `RELEASE_LLM_*`；失败回退确定性）、`dry_run`。**二选一：`notes`（agent 审核后的变更文案）或 `use_llm=true`（Action 自调 LLM）**；两者同时提供时 Action 在预检前直接拒绝（不进入预检、不会产生任何提交）。
    - 也可本机执行：`node scripts/release.mjs publish --plugin @caleee/dsh-pipeline --plan /tmp/release-plan.json`（或 `--version --notes-file`；`--dry-run` 仅预览；自用型换成对应 `--plugin` 与计划文件）。
 5. **发布脚本执行顺序**：
-1. `packages/<dir>/package.json` version → next；`CHANGELOG.md` 插入新版本章节（Unreleased 手写内容优先）；
+   1. `packages/<dir>/package.json` version → next；`CHANGELOG.md` 插入新版本章节（Unreleased 手写内容优先）；
    2. commit A（精确 pathspec：包清单 + CHANGELOG，subject `chore(release): 发布 <version>`，body 含插件名/版本）→ annotated tag `<package>@<version>`；
    3. **仅市场型**：更新 `market/index.json`（自动生成/刷新插件条目与 icon，追加版本，`source.commit=A`）→ commit B（`chore(market): 发布 <version>`）；**自用型跳过本步**（无市场提交、`market/index.json` 不变）；
    4. `npm pack` tarball + SHA256、生成 Release notes（按类型：自用型不含市场索引行）；

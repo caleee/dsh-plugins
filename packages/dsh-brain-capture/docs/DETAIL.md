@@ -19,7 +19,7 @@ brain 是跨项目知识库，线索需要在任务结束前回流；但每个�
 
 ## 节流与状态
 
-- 状态：每个 session 对象在 `WeakMap` 中记录 `acted` / `config` / `reminded`，随 session 回收。
+- 状态：每个 session 对象在 `WeakMap` 中记录 `acted` / `sensitive` / `reminded`，随 session 回收。
 - 标记文件：`<cacheDir>/brain-capture/<session-id>`，默认 `<cacheDir>` 是 `$XDG_CACHE_HOME` 或 `~/.cache`。安全字符的 session id 保持原名，其他 id 会编码并转义 `.`，避免路径穿越。
 - `agent/turn-stopping` 时：若 `acted` 且未提醒，先尝试 `wx` 创建标记；已存在（`EEXIST`）则视为其他进程/上次已提醒，直接返回。创建成功后 `agent.steer(createUserMessage(...))`；steer 抛错会回滚标记，下一回合可重试。
 - 每次进程首次写标记前清理超过 `maxAgeMs`（默认 7 天）的旧标记。

@@ -123,10 +123,10 @@ for (const plugin of plugins) {
     const released = releasedVersionsFromTags(config, plugin.name, tags)
     info.releasedVersions = released.map((item) => item.version)
     const currentTag = findReleaseTag(plugin.name, plugin.version)
-    // Released versions are checked at their tag commit below (anchored); only an
-    // unreleased current version falls back to the HEAD CHANGELOG heading check.
-    if (!currentTag && !hasHeading) {
-      if (strict) err(headingMissingMessage)
+    // The current version must be documented at HEAD too (same treatment as market
+    // plugins); released versions additionally get the tag-commit anchor check below.
+    if (!hasHeading) {
+      if (currentTag || strict) err(headingMissingMessage)
       else warn(headingMissingMessage)
     }
     for (const { version: v, tag } of released) {
@@ -163,13 +163,17 @@ for (const plugin of plugins) {
           } catch {}
         }
       }
-      // Changelog is anchored to the tag commit, not just the current HEAD.
-      const taggedChangelog = git(['show', `${sha}:${config.changelog}`])
-      if (!taggedChangelog) {
-        if (!shallow) err(`${plugin.name}@${v}: 无法读取 tag ${tag} 下的 ${config.changelog}`)
-      } else {
-        const cdHeading = findChangelogSection(taggedChangelog, changelogHeadingCandidates(config, plugin.name, v))
-        if (!cdHeading) err(`${plugin.name}@${v}: tag ${tag} 下的 ${config.changelog} 缺少该版本的条目`)
+      // Changelog is also anchored to the tag commit, not just the current HEAD.
+      // If the current version is already missing at HEAD, that single error above
+      // is enough; avoid reporting the same omission twice.
+      if (!(v === plugin.version && !hasHeading)) {
+        const taggedChangelog = git(['show', `${sha}:${config.changelog}`])
+        if (!taggedChangelog) {
+          if (!shallow) err(`${plugin.name}@${v}: 无法读取 tag ${tag} 下的 ${config.changelog}`)
+        } else {
+          const cdHeading = findChangelogSection(taggedChangelog, changelogHeadingCandidates(config, plugin.name, v))
+          if (!cdHeading) err(`${plugin.name}@${v}: tag ${tag} 下的 ${config.changelog} 缺少该版本的条目`)
+        }
       }
     }
     const latest = released[0]?.version ?? null

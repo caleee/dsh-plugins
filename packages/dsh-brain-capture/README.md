@@ -50,7 +50,7 @@ dsh --profile <profile> --dump-config | grep -n dsh-brain-capture
 - **7 天旧标记清理**：每次进程首次准备写标记前清理超过 7 天的旧标记。
 - **失败不打断会话**：标记写入失败、`steer` 失败等只 `ctx.logger.warn`；`steer` 失败会回滚刚创建的标记，下一回合可重试。
 - **不扫描对话文字**：只读取工具参数与结果文本块，不依赖 transcript 文件（与 CC 钩子扫描 transcript 尾部不同）。
-- **会话级语义**：`acted`/`config` 在整个 session 内累积，不按 turn 重置。
+- **会话级语义**：动作标记与配置/凭据命中状态（`acted`/`sensitive`）在整个 session 内累积，不按 turn 重置。
 
 ## 配置
 

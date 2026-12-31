@@ -4,7 +4,7 @@
  *
  * Semantics:
  *   1. `tools/result` records whether the session used a write/exec tool (`acted`) and
- *      whether any tool argument/result text hinted at config or credentials (`config`).
+ *      whether any tool argument/result text hinted at config or credentials (`sensitive`).
  *   2. `agent/turn-stopping` injects one reminder through `agent.steer(...)` when the
  *      session acted and has not been reminded yet. The reminder tells the agent to decide
  *      by brain's three-way rule whether to file an inbox lead (and to run

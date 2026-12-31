@@ -20,7 +20,7 @@
 
 ### Changed
 
-- 发版 `plan` 输出 `type` 与最近 release tag（`latestRelease`/`latestTag`）；`publish` 对自用型跳过 `market/index.json` 与市场提交；版本单调性对市场型看市场最新、对自用型看最近 release tag。
+- 发版 `plan` 输出 `type`；自用型 plan 额外输出最近 release tag（`latestRelease`/`latestTag`；市场型用 `marketLatest`）；`publish` 对自用型跳过 `market/index.json` 与市场提交；版本单调性对市场型看市场最新、对自用型看最近 release tag。
 - 文档统一两类插件口径：README、AGENTS、`docs/RELEASING.md`、`docs/ADDING_PLUGIN.md`、`dsh-plugin-release` skill、`market/README.md`；发布 Action/Workflow 输入说明支持两类插件。
 
 ### Fixed

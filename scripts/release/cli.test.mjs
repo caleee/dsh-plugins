@@ -189,6 +189,8 @@ test('CLI plan: docs-only feat stays patch; code feat bumps minor; explicit flag
   assert.equal(plan.bump, 'patch')
   assert.equal(plan.nextVersion, '0.1.1')
   assert.deepEqual(plan.changedFiles, ['packages/demo/README.md'])
+  assert.equal(Object.hasOwn(plan, 'latestRelease'), false)
+  assert.equal(Object.hasOwn(plan, 'latestTag'), false)
   assert.match(plan.changelogBody, /仓库级工具调整/)
 
   // real code feat → minor
@@ -478,6 +480,9 @@ test('release-check: self-use plugin passes strict with tag+changelog, stays out
   assert.equal(internal.published, true)
   assert.equal(internal.tag, '@caleee/internal-demo@0.1.0')
   assert.equal(out.plugins.find((entry) => entry.plugin === '@caleee/demo').type, 'market')
+  r = repo.check(['--strict'])
+  assert.equal(r.status, 0, r.stdout)
+  assert.match(r.stdout, /@caleee\/internal-demo: 0\.1\.0 已发布（最近已发布 0\.1\.0）/)
   const market = JSON.parse(readFileSync(join(repo.root, 'market/index.json'), 'utf8'))
   assert.equal(market.plugins.some((entry) => entry.name === '@caleee/internal-demo'), false)
 
@@ -494,8 +499,15 @@ test('release-check: self-use plugin passes strict with tag+changelog, stays out
   assert.notEqual(r.status, 0)
   out = parseJsonOutput(r)
   assert.ok(out.errors.some((e) => /@caleee\/internal-demo@0\.1\.0 尚未发布/.test(e)))
-  // A tag whose commit has no matching CHANGELOG section is rejected at the tag anchor.
+  // A tag whose commit has no matching CHANGELOG section is rejected at the tag anchor
+  // even after HEAD gets the section later.
   git(pending.root, 'tag', '-a', '@caleee/internal-demo@0.1.0', '-m', 'tag without changelog')
+  writeFileSync(
+    join(pending.root, 'CHANGELOG.md'),
+    readFileSync(join(pending.root, 'CHANGELOG.md'), 'utf8').replace('## [Unreleased]\n', '## [Unreleased]\n\n## [@caleee/internal-demo@0.1.0] - 2026-01-01\n\n### Added\n\n- internal\n'),
+  )
+  git(pending.root, 'add', '--', 'CHANGELOG.md')
+  git(pending.root, 'commit', '-q', '-m', 'docs: 补写版本章节用于测试')
   r = pending.check(['--strict', '--json'])
   assert.notEqual(r.status, 0)
   out = parseJsonOutput(r)
@@ -545,6 +557,26 @@ test('release-check: self-use plugin passes strict with tag+changelog, stays out
   assert.notEqual(r.status, 0)
   out = parseJsonOutput(r)
   assert.ok(out.errors.some((e) => /tag @caleee\/internal-demo@0\.1\.0 下 engines\.dsh .* 与当前包不一致/.test(e)))
+
+  // A tag whose commit carries a different package name must fail.
+  const renamed = makeRepo({ released: true })
+  t.after(renamed.cleanup)
+  addPrivatePlugin(renamed, { released: false })
+  const renamedPkgPath = join(renamed.root, 'packages/internal-demo/package.json')
+  const renamedPkg = JSON.parse(readFileSync(renamedPkgPath, 'utf8'))
+  renamedPkg.name = '@caleee/old-internal-demo'
+  writeFileSync(renamedPkgPath, JSON.stringify(renamedPkg, null, 2) + '\n')
+  git(renamed.root, 'add', '--', 'packages/internal-demo/package.json')
+  git(renamed.root, 'commit', '-q', '-m', 'chore: 临时改包名用于测试')
+  git(renamed.root, 'tag', '-a', '@caleee/internal-demo@0.1.0', '-m', 'tag with old package name')
+  renamedPkg.name = '@caleee/internal-demo'
+  writeFileSync(renamedPkgPath, JSON.stringify(renamedPkg, null, 2) + '\n')
+  git(renamed.root, 'add', '--', 'packages/internal-demo/package.json')
+  git(renamed.root, 'commit', '-q', '-m', 'chore: 恢复包名')
+  r = renamed.check(['--strict', '--json'])
+  assert.notEqual(r.status, 0)
+  out = parseJsonOutput(r)
+  assert.ok(out.errors.some((e) => /tag @caleee\/internal-demo@0\.1\.0 下的包名是 @caleee\/old-internal-demo/.test(e)))
 })
 
 test('CLI publish self-use end-to-end: no market update or commit; strict check passes', (t) => {
@@ -592,6 +624,16 @@ test('CLI publish self-use end-to-end: no market update or commit; strict check 
   assert.equal(plan.latestRelease, '0.1.1')
   assert.equal(plan.latestTag, '@caleee/internal-demo@0.1.1')
   assert.equal(plan.nextVersion, '0.1.2')
+
+  // Deleting the current version section at HEAD must fail even when the tag commit still has it.
+  const clPath = join(repo.root, 'CHANGELOG.md')
+  writeFileSync(clPath, readFileSync(clPath, 'utf8').replace('## [@caleee/internal-demo@0.1.1]', '## [@caleee/internal-demo@0.1.1-removed]'))
+  git(repo.root, 'add', '--', 'CHANGELOG.md')
+  git(repo.root, 'commit', '-q', '-m', 'docs: 删除 HEAD 版本章节用于测试')
+  const missingHead = repo.check(['--strict', '--json'])
+  assert.notEqual(missingHead.status, 0)
+  const missingOut = parseJsonOutput(missingHead)
+  assert.ok(missingOut.errors.some((e) => /@caleee\/internal-demo: CHANGELOG\.md 缺少版本 0\.1\.1 的条目/.test(e)))
 
   // Moving the release tag to a later same-version docs commit is rejected by the bump anchor.
   repo.commit('docs: 发布后的文档变更', { 'packages/internal-demo/README.md': '# internal\n\nAfter release.\n' })
