@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-pipeline@0.2.2] - 2026-12-31
+
 ### Added
 
 - 发版自动化测试：新增 `scripts/release/cli.test.mjs`（11 项 CLI/门禁集成测试）与 `scripts/release/lib.test.mjs`（13 项纯函数测试）；根 `pnpm test` 同时运行包测试与发布测试。
