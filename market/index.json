@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "title": {
+    "en": "caleee DSH plugins",
+    "zh": "caleee DSH 插件"
+  },
+  "description": {
+    "en": "Plugins for DeepSeek Harness maintained by caleee.",
+    "zh": "caleee 维护的 DeepSeek Harness 插件。"
+  },
+  "metadata": {
+    "categories": {
+      "workflow": {
+        "title": {
+          "en": "Workflow",
+          "zh": "工作流"
+        }
+      }
+    },
+    "labels": {
+      "pipeline": {
+        "title": {
+          "en": "Pipeline",
+          "zh": "流水线"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "@caleee/dsh-pipeline",
+      "title": {
+        "en": "DSH pipeline",
+        "zh": "DSH 工作流水线"
+      },
+      "description": {
+        "en": "Explicit-invocation six-ring work pipeline (align, plan, execute, simplify, review, finish) with built-in protocols, host gates and automatic subagents.",
+        "zh": "显式触发的六环工作流水线（对齐、计划、执行、简化、审查、收尾）：内置协议、宿主硬门与自动子代理调度。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgdmlld0JveD0iMCAwIDM2IDM2IiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iZHNoUGlwZVJpbmciIHgxPSI3IiB5MT0iMzAiIHgyPSIyOSIgeTI9IjYiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iIzI1NjNFQiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjAuNTUiIHN0b3AtY29sb3I9IiM0RjQ2RTUiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjN0MzQUVEIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cGF0aCBkPSJNMTggNS41IEwyOC41IDExLjUgTDI4LjUgMjQuNSBMMTggMzAuNSBMNy41IDI0LjUgTDcuNSAxMS41IFoiIHN0cm9rZT0idXJsKCNkc2hQaXBlUmluZykiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiAgPGNpcmNsZSBjeD0iMTgiIGN5PSI1LjUiIHI9IjIuOSIgZmlsbD0iIzI1NjNFQiIvPgogIDxjaXJjbGUgY3g9IjI4LjUiIGN5PSIxMS41IiByPSIyLjYiIGZpbGw9IiMzQjgyRjYiLz4KICA8Y2lyY2xlIGN4PSIyOC41IiBjeT0iMjQuNSIgcj0iMi42IiBmaWxsPSIjNEY0NkU1Ii8+CiAgPGNpcmNsZSBjeD0iMTgiIGN5PSIzMC41IiByPSIyLjkiIGZpbGw9IiM2RDI4RDkiLz4KICA8Y2lyY2xlIGN4PSI3LjUiIGN5PSIyNC41IiByPSIyLjYiIGZpbGw9IiM3QzNBRUQiLz4KICA8Y2lyY2xlIGN4PSI3LjUiIGN5PSIxMS41IiByPSIyLjYiIGZpbGw9IiMzQjgyRjYiLz4KICA8cGF0aCBkPSJNMTMuNSAxOCBMMTcgMTQuNSBMMjIuNSAyMS41IiBzdHJva2U9IiMxMEI5ODEiIHN0cm9rZS13aWR0aD0iMi40IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KPC9zdmc+Cg==",
+      "author": "caleee",
+      "homepage": "https://github.com/caleee/dsh-plugins/tree/main/packages/dsh-pipeline#readme",
+      "repository": {
+        "url": "https://github.com/caleee/dsh-plugins",
+        "directory": "packages/dsh-pipeline"
+      },
+      "metadata": {
+        "category": "workflow",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "deepseek-harness",
+          "pipeline",
+          "workflow",
+          "subagent"
+        ],
+        "labels": [
+          "pipeline"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1798717130,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/caleee/dsh-plugins.git",
+            "commit": "098b6a04fa61e15bd9454901f8dd955295334aaa",
+            "path": "packages/dsh-pipeline"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.2 <0.5.0"
+          }
+        }
+      ]
+    }
+  ]
+}
