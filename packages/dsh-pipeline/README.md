@@ -95,12 +95,17 @@ dsh --profile <profile> --dump-config | grep -n dsh-pipeline
 
 > 这些键由 `apply(ctx, config)` 读取（当前未导出 `Config` schema，不做加载期校验；非法值回退默认）。
 
+## 版本与发布
+
+版本真源是 `package.json` 的 `version`；发布遵循 SemVer + `CHANGELOG.md`，每个版本对应 annotated tag `v<version>`、GitHub Release 与 `market/index.json`（GitHub 分发，不发 npm 包）；流程与校验见仓库根 [docs/RELEASING.md](../../docs/RELEASING.md) 与 `pnpm release:check`。安装建议 pin tag 或 commit sha（见上）。
+
 ## 状态与兼容
 
 - 每会话状态：`$DSH_HOME/pipeline/<sessionId>.json`；计划文件是痕迹真源（`## Context` / `## 验证` / `## 执行记录` / `## 简化` / `## 审查`）。
 - 旧 v1 状态（`version!==2`、含 `level`、stage 非法）读入时整份重置为 `idle`（含 `reset-legacy` 记录），不会让旧自动分诊模式继续拦工具。
 - **结果与工作树绑定**：review 与 finish 门禁记录工作树指纹（基于审查基准的变更文件内容 + 未跟踪文件，排除计划/报告目录与 `.agents/`）。审查后改代码 → `PIPELINE_REVIEW_STALE`，需 `run` 重审；门禁通过后改代码 → `advance` 自动重跑门禁（或 `PIPELINE_FINISH_GATE_STALE` 提示 `run`）。仅更新计划状态/报告/提交不会使结果过期。
 - 与其他插件共存：不调用、不 import `dsh-grill` / `@morning-start/dsh-sonata` / 外部 skills；同时安装不冲突。若运行环境缺少 `subagents` 或 `sessionProjections` 服务，插件仍可加载，但对应自动派发/实答投影会退化并在结果中报错（不静默伪造）。
+- **提问/审批的 answerer 依赖**：`align` 实答门与 `plan` 审批兜底依赖 `ask_user_question` 有可交互 answerer（Desktop/Web、带 elicitation 的 ACP 桥如 T3 方案）；官方 `dsh-acp`（明确不支持 elicitation）与 headless 默认没有 answerer，`ask_user_question` 会返回 `NO_PROVIDER`，`align` 门按设计保持关闭——此时需用户改用支持提问的界面，或由用户明确说逃生语后走 `override`；`exit_plan_mode` 需 Plan mode 插件激活后才可用，否则走 `ask_user_question` 审批兜底。
 - 与 skills 仓 `pipeline`（非 DSH 文档版）相互独立：本包 `skill/SKILL.md` 是 DSH 内置单一源。
 
 ## 开发

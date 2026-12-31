@@ -1,0 +1,47 @@
+# Changelog
+
+本仓遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
+版本真源是 [`packages/dsh-pipeline/package.json`](packages/dsh-pipeline/package.json) 的 `version`；发布流程见 [`docs/RELEASING.md`](docs/RELEASING.md)。
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-31
+
+首个 GitHub 分发版本（`@caleee/dsh-pipeline`）；不发 npm 包，通过 GitHub tag / commit + `path:/packages/dsh-pipeline` 安装。
+
+### Added
+
+- 六环内置流水线：`align → plan → execute → simplify → review → finish` 全部由插件协议与宿主状态机驱动，默认 `idle` 不介入，仅在用户显式 `/pipeline` 或明说「走流水线 / 走 pipeline」时激活。
+- 内嵌 `pipeline` runtime skill 与项目声明模板（`skill/SKILL.md`、`skill/TEMPLATE.md`），`pipeline action="template"` 可取回；同名冲突时 project > runtime > user。
+- 按环系统协议注入（`pipeline:protocol`，仅 active 且非子代理）：align / plan / execute / simplify / review / finish；`agent/inbox/claimed` 提前触发，使首请求即带 align 协议。
+- 内置 align 追问硬门：`PIPELINE_ALIGN_GATE` 在本轮无 `ask_user_question` 实答前拒绝非只读工具；实答计数用会话投影（`dsh-pipeline-align`）并带回退计数；`advance` 需本轮实答 ≥1 或用户 override。
+- 内置 plan 审批兜底：`exit_plan_mode` 仅在 `value.approved === true` 时记录批准；`ask_user_question` 审批选项（真实用户选择/输入）亦可记录 `planApproved`。
+- 内置 simplify 子代理：`subagents.startActivation({ provider:'spawn', delivery:'caller', childId, parent })` 自动派发；工具白名单遮罩（禁用 `subagent*`/`pipeline`/`ask_user_question` 等）；结果写入 `## 简化`；失败/超时拒绝 `advance`，`pipeline action="run"` 重试。
+- 内置 review 双轴子代理：Standards × Spec 并行、互不可见、不合并/不重排；只读工具遮罩（`read/grep/glob/read_image` 等）；报告落项目声明报告落点并写入 `## 审查`；缺轴/失败/无报告拒绝 `advance`。
+- 内置 finish：自动执行项目声明的门禁命令（超时/退出码/输出尾记录、追加 `## 执行记录`），失败阻止 `advance`，`run` 重跑；内置提交规范检查（Type 英文 + 中文 subject ≤50/72、禁 emoji、body why、`git commit --only`）；未声明门禁命令时按最小默认跳过并记录。
+- 审查/门禁过期保护：review 与 finish 记录工作树内容指纹（`baselineRef` 固定为解析后的 commit sha，排除计划/报告/`.agents/`）；审查后改代码返回 `PIPELINE_REVIEW_STALE`；门禁后改代码 `advance` 自动重跑门禁；仅提交或回填计划/报告不会使结果过期。
+- 项目声明解析（`AGENTS.md`，回退 `CLAUDE.md`）：计划落点、报告落点、门禁命令、审查基准、红线、提交纪律；自定义计划落点在 `planPath` 绑定前即可写。
+- 插件元数据：`cordis.patch.yml`（bundle patch）、`locale/{en,zh}.json`、`docs/DETAIL.md` + `docs/preview.svg`、`icon.svg`、包内 `LICENSE`、Node/DSH `engines`、peer `@deepseek-ai/dsh-tools`。
+- 仓库工程：pnpm workspace、根脚本（`test` / `pack:check` / `release:check`）、CI（Node 26、pnpm 10.34.5）、`CHANGELOG.md`、`docs/RELEASING.md`、`market/index.json` 市场索引与版本一致性校验。
+
+### Changed
+
+- 显式触发/退出/状态机迁移自 brain 旧插件（v2 状态、`idle`/`done` 回退、`triggerTurn`、override 仅用户原话、一次 `advance` 只进下一环、v1 状态整份重置）。
+- 质量环从依赖外部 `/grill hard`、`/sonata-simplify`、`code-review`、`commit-message` 改为插件内置，不依赖第三方插件或外部 skills，也不调用 human slash 命令。
+- 分发改为 **GitHub 地址安装**（`github:caleee/dsh-plugins#<ref>&path:/packages/dsh-pipeline`），不发布 npm 包。
+
+### Fixed
+
+- `git status --porcelain` 首行前导空格被 trim 导致 `README.md` 被解析为 `EADME.md`。
+- 声明 `审查基准: main` 等分支时，finish 提交移动分支导致门禁误判过期并重跑；现固定为 commit sha（`baselineRef`）。
+- 先审批后绑定首个 `planPath` 会丢失批准；现仅在替换已有计划时重置 `planApproved`。
+- 审查/简化/状态行标题与格式变体（如 `## 审查基准` 前缀、`- 状态: 已完成`）误判；改用全节扫描与 `isPlanDone`。
+- 子代理超时未取消已发布激活；现超时调用 `dispose()` 并返回超时失败。
+- 自定义计划落点（如 `docs/plans/`）在绑定 `planPath` 前被默认目录规则误拦。
+- `subagentModel` 含 `/` 的完整模型 id 被误拆 provider；现 provider 仅取 `subagentProvider` 或宿主当前 provider。
+- 计划/报告写入失败被静默忽略；现返回明确失败错误。
+- finish 协议先提交后回填导致被 git 跟踪的计划留下未提交改动；改为先回填计划再以精确 pathspec 提交。
+- 审查/门禁结果不检测通过后的代码改动；现与工作树指纹绑定。
+
+[Unreleased]: https://github.com/caleee/dsh-plugins/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/caleee/dsh-plugins/releases/tag/v0.2.0

@@ -7,7 +7,9 @@
   "packageManager": "pnpm@10.34.5",
   "scripts": {
     "test": "pnpm -r test",
-    "pack:check": "pnpm --filter @caleee/dsh-pipeline exec npm pack --dry-run"
+    "pack:check": "pnpm --filter @caleee/dsh-pipeline exec npm pack --dry-run",
+    "release:check": "node scripts/release-check.mjs",
+    "release:check:strict": "node scripts/release-check.mjs --strict"
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1"

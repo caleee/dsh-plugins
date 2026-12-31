@@ -20,7 +20,7 @@
 - 一个 `ask_user_question` 成功返回后，本回合才可在 align 阶段写计划目录（仍受 plan-only 限制）。
 - `pipeline action="advance"`（align → plan）要求**本回合至少 1 个真实回答**，或用户在本回合明确说了逃生语（`override`）。没有实答时会被拒；不要绕过。
 - 没有可问的问题时（简单任务/续跑），也要用 `ask_user_question` 问一个具体确认（例如确认范围与验收标准，推荐项放第一位），因为硬门要求真实回答。
-- 若 `ask_user_question` 返回 `NO_PROVIDER`/`DELEGATED_CALLER`（无人类可答、或你在子代理里）：停止状态变更，把待决问题、选项与推荐写进结果，交给上级/用户裁决；不要自问自答。
+- 若 `ask_user_question` 返回 `NO_PROVIDER`/`DELEGATED_CALLER`（当前界面无提问 UI，或你在子代理里）：停止状态变更，把待决问题、选项与推荐写进结果，交给上级/用户裁决；不要自问自答。无提问 UI 的界面（如官方 `dsh-acp`、headless）里 align 门会保持关闭：请用户改用支持提问的界面（Desktop/Web 或带 elicitation 的 ACP 桥），或由用户明确说出逃生语「跳过 pipeline 门禁 / 本次例外」后再 `override`。
 
 ## 退出
 

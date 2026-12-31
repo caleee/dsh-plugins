@@ -801,3 +801,85 @@ test('subagent timeout disposes the activation and reports a timeout failure', a
   assert.ok(Date.now() - started < 2000)
   assert.equal(readState('s-timeout').runs.simplify.status, 'failed')
 })
+
+test('finish gate timeout is recorded and blocks done', async () => {
+  const cwd = makeProject({ gateCommand: `node -e "setTimeout(()=>{}, 2000)"` })
+  const planFile = writePlanFile(cwd, 'plan.md', DONE_PLAN)
+  const subagentText = (spec) => {
+    const prompt = spec.prompt[0].text
+    if (prompt.includes('Role: Standards')) return '## Standards 审查\n\n- 结论: 通过\n- 无发现'
+    if (prompt.includes('Role: Spec')) return '## Spec 审查\n\n- 结论: 通过\n- 无发现'
+    return '## 简化报告\n\n- 简化结果: 已简化\n- 验证: PASS'
+  }
+  const h = await createHarness({ subagentText, config: { gateTimeoutMs: 100 } })
+  const agent = h.agentOf('s-gatetimeout', cwd)
+  await h.preStep({ agent, turn: 1, messages: [{ source: { kind: 'user' }, content: '/pipeline 做玩具任务' }] })
+  await h.toolResult({ name: 'ask_user_question', agent }, { isError: false, value: { answers: [{ selected: ['确认'], custom: '' }] } })
+  await h.run('start', agent, { planPath: planFile, stage: 'review' }) // auto review
+  const started = Date.now()
+  const toFinish = await h.run('advance', agent) // auto gate (times out)
+  assert.ok(Date.now() - started < 1800)
+  assert.equal(toFinish.ok, false)
+  assert.equal(toFinish.error, 'FINISH_GATE_FAILED')
+  assert.equal(toFinish.stage, 'finish')
+  const gate = readState('s-gatetimeout').finishGate
+  assert.equal(gate.ok, false)
+  assert.equal(gate.timedOut, true)
+  assert.equal(gate.exitCode, 124)
+  const blocked = await h.run('advance', agent)
+  assert.equal(blocked.ok, false)
+})
+
+test('concurrent automatic runs are rejected instead of double-spawning subagents', async () => {
+  const cwd = makeProject()
+  const planFile = writePlanFile(cwd, 'plan.md', PLAN_CORE)
+  const h = await createHarness()
+  let release
+  const held = new Promise((resolve) => { release = resolve })
+  h.services.subagents.startActivation = async (spec) => {
+    h.calls.subagents.push(spec)
+    await held
+    return {
+      childId: spec.childId,
+      result: Promise.resolve({ output: [{ type: 'text', text: '## 简化报告\n\n- 简化结果: 已简化' }], stopReason: 'completed' }),
+    }
+  }
+  const agent = h.agentOf('s-concurrent', cwd)
+  await h.preStep({ agent, turn: 1, messages: [{ source: { kind: 'user' }, content: '/pipeline 做玩具任务' }] })
+  await h.toolResult({ name: 'ask_user_question', agent }, { isError: false, value: { answers: [{ selected: ['确认'], custom: '' }] } })
+  await h.run('start', agent, { planPath: planFile, stage: 'execute' })
+  const first = h.run('advance', agent) // execute -> simplify, auto-runs and blocks on held
+  for (let i = 0; i < 200 && h.calls.subagents.length === 0; i++) await new Promise((r) => setTimeout(r, 5))
+  assert.equal(h.calls.subagents.length, 1)
+  const second = await h.run('run', agent)
+  assert.equal(second.ok, false)
+  assert.equal(second.error, 'PIPELINE_RUN_IN_PROGRESS')
+  assert.equal(h.calls.subagents.length, 1)
+  release()
+  const done = await first
+  assert.equal(done.ok, true, JSON.stringify(done))
+  assert.equal(done.stage, 'simplify')
+})
+
+test('subagentModel config is passed as a full model id with the configured or parent provider', async () => {
+  const cwd = makeProject()
+  const planFile = writePlanFile(cwd, 'plan.md', PLAN_CORE)
+  const subagentText = () => '## 简化报告\n\n- 简化结果: 已简化\n- 验证: PASS'
+  const h1 = await createHarness({ subagentText, config: { subagentModel: 'opencode-go/deepseek-v4.1-flash' } })
+  const agent1 = h1.agentOf('s-model1', cwd)
+  await h1.preStep({ agent: agent1, turn: 1, messages: [{ source: { kind: 'user' }, content: '/pipeline 做玩具任务' }] })
+  await h1.toolResult({ name: 'ask_user_question', agent: agent1 }, { isError: false, value: { answers: [{ selected: ['确认'], custom: '' }] } })
+  await h1.run('start', agent1, { planPath: planFile, stage: 'execute' })
+  const advanced1 = await h1.run('advance', agent1)
+  assert.equal(advanced1.ok, true, JSON.stringify(advanced1))
+  assert.deepEqual(h1.calls.subagents[0].agentOptions, { provider: 'mock', model: 'opencode-go/deepseek-v4.1-flash' })
+
+  const h2 = await createHarness({ subagentText, config: { subagentProvider: 'magpie', subagentModel: 'opencode-go/deepseek-v4.1-flash' } })
+  const agent2 = h2.agentOf('s-model2', cwd)
+  await h2.preStep({ agent: agent2, turn: 1, messages: [{ source: { kind: 'user' }, content: '/pipeline 做玩具任务' }] })
+  await h2.toolResult({ name: 'ask_user_question', agent: agent2 }, { isError: false, value: { answers: [{ selected: ['确认'], custom: '' }] } })
+  await h2.run('start', agent2, { planPath: planFile, stage: 'execute' })
+  const advanced2 = await h2.run('advance', agent2)
+  assert.equal(advanced2.ok, true)
+  assert.deepEqual(h2.calls.subagents[0].agentOptions, { provider: 'magpie', model: 'opencode-go/deepseek-v4.1-flash' })
+})
