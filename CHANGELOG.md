@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-brain-capture@0.1.0] - 2026-12-31
+
 ### Added
 
 - 首个版本 `@caleee/dsh-brain-capture`（自用型，不进入插件市场）：由 brain 仓的 `dsh-brain-capture` 迁入并在本仓正规化。会话使用写入/执行类工具后，回合结束注入一次节流提醒；命中配置/凭据特征时提示先跑 `brain center intake`，只提醒、不写 inbox。
