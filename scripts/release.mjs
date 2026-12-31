@@ -30,7 +30,7 @@ import {
   addMarketVersion, bumpVersion, buildReleaseNotes, changelogHeadingFor, deterministicChangelogBody,
   emptyMarketIndex, ensureMarketPlugin, formatCommitMessage, loadConfig,
   findChangelogSection, changelogHeadingCandidates, isPrivatePlugin, parseCommitLog, pickPlugin, listPlugins,
-  releasedVersionsFromTags, releaseTitle, suggestedBump, tagFor, tagCandidates, normalizeVersion, compareSemver, SEMVER,
+  releasedVersionsFromTags, releaseTitle, suggestedBump, tagFor, tagCandidates, normalizeVersion, SEMVER,
   upsertReleaseSection, validateNextVersion,
 } from './release/lib.mjs'
 import { generatePlanWithLlm } from './release/llm.mjs'
