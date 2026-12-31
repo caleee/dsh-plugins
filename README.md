@@ -31,9 +31,10 @@ dsh plugin --profile <profile> add "github:caleee/dsh-plugins#<commit-sha>&path:
 # 或跟踪 main（不固定版本，升级方便；按需选）
 dsh plugin --profile <profile> add "github:caleee/dsh-plugins#main&path:/packages/dsh-pipeline"
 
-# 自用型：本地 link（开发/当前）、首次发布后也可固定 tag（进不了市场，不影响安装）
+# 自用型：从 GitHub 固定 release tag（当前 0.1.0；进不了市场，不影响安装）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-brain-capture@0.1.0&path:/packages/dsh-brain-capture"
+# 或本地 link（开发）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-brain-capture
-# 或：dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-brain-capture@<version>&path:/packages/dsh-brain-capture"
 
 # 从本地检出（开发；市场型同样可用）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-pipeline

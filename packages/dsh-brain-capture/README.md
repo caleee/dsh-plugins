@@ -11,12 +11,12 @@ DeepSeek Harness（DSH）的 **brain-capture 提醒插件**：替代 Claude Code
 ## 安装（GitHub 分发，不发 npm 包）
 
 ```sh
-# 从 GitHub 固定 release tag（首次发布后可用；最新见 Releases）
-dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-brain-capture@<version>&path:/packages/dsh-brain-capture"
+# 从 GitHub 固定 release tag（当前 0.1.0；最新见 Releases）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-brain-capture@0.1.0&path:/packages/dsh-brain-capture"
 # 或固定 commit
 dsh plugin --profile <profile> add "github:caleee/dsh-plugins#<commit-sha>&path:/packages/dsh-brain-capture"
 
-# 本地检出（开发；当前 profile 使用这种方式）
+# 本地检出（开发）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-brain-capture
 
 # 移除
