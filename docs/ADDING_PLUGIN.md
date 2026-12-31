@@ -8,7 +8,7 @@
 
 | 文件 | 必需 | 说明 |
 |---|---|---|
-| `package.json` | ✅ | `name` 用 scoped 包名（`@caleee/<name>`）；`type: "module"`；`version` 从 `0.1.0` 或当前发布线开始；`engines.dsh` 声明 DSH 兼容范围；可选 `engines.node`；`icon` 指向包内图标；`exports` 含 `"."`、`"./package.json"`、`"./locale/*.json"`、`"./icon"`；`files` 包含运行所需文件（含 `LICENSE`、`README.md`）；`dsh: { manifestVersion: 1, bundle: { patch: "./cordis.patch.yml" } }`；`license`、`description`、`keywords`、`repository`（`url` + `directory`）、`homepage`、`author` |
+| `package.json` | ✅ | `name` 用 scoped 包名（`@caleee/<name>`）；`type: "module"`；`version` 初始用 `0.0.0`（首次发布由 `--bump minor` 升到 `0.1.0`；或从当前发布线继续）；`engines.dsh` 声明 DSH 兼容范围；可选 `engines.node`；`icon` 指向包内图标；`exports` 含 `"."`、`"./package.json"`、`"./locale/*.json"`、`"./icon"`；`files` 包含运行所需文件（含 `LICENSE`、`README.md`）；`dsh: { manifestVersion: 1, bundle: { patch: "./cordis.patch.yml" } }`；`license`、`description`、`keywords`、`repository`（`url` + `directory`）、`homepage`、`author` |
 | `cordis.patch.yml` | ✅ | bundle patch：`- insert: [{ id: <row-id>, name: '@caleee/<name>' }]`（可带 `config`） |
 | `index.js` / 源码 | ✅ | 插件入口（`export const name` + `export function apply(ctx, config)` 或 default service class）；运行时只依赖 DSH 官方服务与 peer `@deepseek-ai/dsh-tools` |
 | `README.md` | ✅ | 安装（GitHub tag/commit + `path:`）、行为、配置、兼容性 |
@@ -38,7 +38,7 @@ gh workflow run release.yml --repo caleee/dsh-plugins -f plugin=@caleee/<name> -
 pnpm release:check --strict && gh release view "@caleee/<name>@$(jq -r .nextVersion /tmp/plan.json)"
 ```
 
-首次发布前没有历史 tag：`release plan` 会读取该插件目录的全部提交（最多 100 条）作为基线；建议首次用 `--bump minor`（或 `--version 0.1.0`）明确版本。
+首次发布前没有历史 tag：`release plan` 会读取该插件目录的全部提交（最多 100 条）作为基线；`package.json` 初始 `0.0.0`，用 `--bump minor` 得到 `0.1.0`（或 `--version <高于当前版本>`）。发布脚本强制 `nextVersion > 当前版本` 且 `> 市场最新`。
 
 ## 4. 后续版本
 

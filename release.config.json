@@ -18,8 +18,8 @@
       "0.2.0": "0.2.0"
     }
   },
-  "releaseCommitMessage": "chore(release): 发布 {name}@{version}",
-  "marketCommitMessage": "chore(market): 发布 {name}@{version}",
+  "releaseCommitMessage": "chore(release): 发布 {version}",
+  "marketCommitMessage": "chore(market): 发布 {version}",
   "tagMessage": "{tag} — 发布 {name} {version}",
   "market": {
     "title": {
@@ -59,9 +59,6 @@
     }
   },
   "llm": {
-    "apiBaseEnv": "RELEASE_LLM_API_BASE",
-    "apiKeyEnv": "RELEASE_LLM_API_KEY",
-    "modelEnv": "RELEASE_LLM_MODEL",
     "defaultApiBase": "http://127.0.0.1:3425/v1",
     "defaultModel": "opencode-go/deepseek-v4.1-flash",
     "timeoutMs": 60000,

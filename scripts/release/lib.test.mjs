@@ -5,8 +5,8 @@ import { fileURLToPath } from 'node:url'
 import {
   addMarketVersion, bumpVersion, buildReleaseNotes, changelogHeadingCandidates, changelogHeadingFor,
   compareSemver, deterministicChangelogBody, emptyMarketIndex, ensureMarketPlugin, findChangelogSection,
-  formatChangelogParts, loadConfig, parseChangelog, parseCommitLog, suggestedBump, tagCandidates, tagFor,
-  upsertReleaseSection,
+  formatChangelogParts, formatCommitMessage, isDocsOnlyFile, loadConfig, parseChangelog, parseCommitLog,
+  suggestedBump, tagCandidates, tagFor, upsertReleaseSection, validateNextVersion,
 } from './lib.mjs'
 import { generatePlanWithLlm } from './llm.mjs'
 
@@ -104,6 +104,54 @@ test('market helpers: entry creation, metadata refresh, version ordering and ide
   addMarketVersion(entry, { version: '0.1.1', publishTimestamp: 2, source: { type: 'git', url: config.gitUrl, commit: 'c'.repeat(40), path: 'packages/demo' }, engines: { dsh: '>=0.4.0' } }, config)
   assert.deepEqual(entry.versions.map((v) => v.version), ['0.2.0', '0.1.1', '0.1.0'])
   assert.throws(() => addMarketVersion(entry, { version: '0.1.0', publishTimestamp: 4, source: { type: 'git', url: config.gitUrl, commit: 'd'.repeat(40), path: 'packages/demo' }, engines: { dsh: '>=0.4.0' } }, config))
+})
+
+test('ensureMarketPlugin refreshes display fields on an existing entry and keeps versions', () => {
+  const config = loadConfig(ROOT)
+  const index = emptyMarketIndex(config)
+  const plugin = { name: '@caleee/demo', dir: 'packages/demo', version: '0.1.0', pkg: { name: '@caleee/demo', engines: { dsh: '>=0.4.0' } } }
+  const first = ensureMarketPlugin(index, config, plugin, { title: { en: 'Old' }, metadata: { keywords: ['a'], labels: [] } })
+  addMarketVersion(first, { version: '0.1.0', publishTimestamp: 1, source: { type: 'git', url: config.gitUrl, commit: 'a'.repeat(40), path: 'packages/demo' }, engines: { dsh: '>=0.4.0' } }, config)
+  const again = ensureMarketPlugin(index, config, plugin, { title: { en: 'New', zh: '新' }, description: { en: 'Desc' }, icon: 'data:image/svg+xml;base64,AA==', metadata: { keywords: ['a', 'b'], labels: ['pipeline'] } })
+  assert.equal(index.plugins.length, 1)
+  assert.equal(again, first)
+  assert.deepEqual(again.title, { en: 'New', zh: '新' })
+  assert.equal(again.description.en, 'Desc')
+  assert.deepEqual(again.metadata, { keywords: ['a', 'b'], labels: ['pipeline'] })
+  assert.deepEqual(again.versions.map((v) => v.version), ['0.1.0'])
+})
+
+test('validateNextVersion enforces SemVer, > current version and > market latest', () => {
+  assert.equal(validateNextVersion({ currentVersion: '0.2.0', nextVersion: '0.2.1', marketLatest: '0.2.0' }), '0.2.1')
+  assert.equal(validateNextVersion({ currentVersion: '0.2.0', nextVersion: 'v0.2.1', marketLatest: null }), '0.2.1')
+  assert.throws(() => validateNextVersion({ currentVersion: '0.2.0', nextVersion: '0.2.0' }), /必须大于当前包版本/)
+  assert.throws(() => validateNextVersion({ currentVersion: '0.2.0', nextVersion: '0.2.1', marketLatest: '0.2.1' }), /必须大于市场最新版本/)
+  assert.throws(() => validateNextVersion({ currentVersion: '0.2.0', nextVersion: '0.2.1', marketLatest: '0.3.0' }), /必须大于市场最新版本/)
+  assert.throws(() => validateNextVersion({ currentVersion: '0.2.0', nextVersion: 'not-semver' }), /合法 SemVer/)
+})
+
+test('formatCommitMessage keeps subjects short/single-line/Chinese and rejects overlong templates', () => {
+  assert.equal(
+    formatCommitMessage('chore(release): 发布 {version}', { name: '@caleee/dsh-pipeline', version: '0.2.2' }),
+    'chore(release): 发布 0.2.2',
+  )
+  assert.equal(
+    formatCommitMessage('chore(market): 发布 {name}@{version}', { name: '@caleee/short', version: '0.2.2' }).length,
+    'chore(market): 发布 @caleee/short@0.2.2'.length,
+  )
+  assert.throws(() => formatCommitMessage('chore(release): 发布 {name}@{version}', { name: '@' + 'x'.repeat(80), version: '0.2.2' }), /subject 过长/)
+  assert.throws(() => formatCommitMessage('chore: 发布\n{version}', { version: '0.2.2' }), /必须是单行/)
+  assert.throws(() => formatCommitMessage('chore: release {version}', { version: '0.2.2' }), /需包含中文/)
+  assert.throws(() => formatCommitMessage('', {}), /为空/)
+})
+
+test('isDocsOnlyFile classifies docs/metadata vs behavior files', () => {
+  for (const file of ['packages/dsh-pipeline/README.md', 'CHANGELOG.md', 'packages/a/docs/DETAIL.md', 'packages/a/locale/zh.json', 'packages/a/icon.svg', 'LICENSE']) {
+    assert.equal(isDocsOnlyFile(file), true, file)
+  }
+  for (const file of ['packages/a/index.js', 'packages/a/lib.js', 'packages/a/protocol/align.md', 'packages/a/skill/SKILL.md', 'packages/a/cordis.patch.yml', 'scripts/release.mjs', '.github/workflows/release.yml']) {
+    assert.equal(isDocsOnlyFile(file), false, file)
+  }
 })
 
 test('buildReleaseNotes contains install tag/commit, market index and changelog body', () => {

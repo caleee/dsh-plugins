@@ -269,35 +269,30 @@ export function emptyMarketIndex(config) {
   }
 }
 
+const DISPLAY_FIELDS = ['title', 'description', 'icon', 'author', 'homepage', 'repository']
+
+/** Copy the known display fields (title/description/icon/author/homepage/repository) onto an entry. */
+function applyDisplayFields(target, helpers) {
+  const clean = {}
+  for (const key of DISPLAY_FIELDS) {
+    if (helpers[key] !== undefined && helpers[key] !== null) clean[key] = helpers[key]
+  }
+  return clean
+}
+
 export function ensureMarketPlugin(index, config, plugin, helpers = {}) {
   const existing = index.plugins.find((entry) => entry.name === plugin.name)
-  const title = helpers.title
-  const description = helpers.description
-  const icon = helpers.icon
-  const author = helpers.author
-  const homepage = helpers.homepage
-  const repository = helpers.repository
   const metadata = helpers.metadata || { keywords: [], labels: [] }
   if (existing) {
     // Refresh display metadata from the current package; keep versions.
-    if (title) existing.title = title
-    if (description) existing.description = description
-    if (icon) existing.icon = icon
-    if (author) existing.author = author
-    if (homepage) existing.homepage = homepage
-    if (repository) existing.repository = repository
+    Object.assign(existing, applyDisplayFields(existing, helpers))
     existing.metadata = { ...(existing.metadata || {}), ...metadata }
     if (!Array.isArray(existing.versions)) existing.versions = []
     return existing
   }
   const entry = {
     name: plugin.name,
-    ...(title ? { title } : {}),
-    ...(description ? { description } : {}),
-    ...(icon ? { icon } : {}),
-    ...(author ? { author } : {}),
-    ...(homepage ? { homepage } : {}),
-    ...(repository ? { repository } : {}),
+    ...applyDisplayFields({}, helpers),
     metadata,
     versions: [],
   }
@@ -361,6 +356,8 @@ export function parseCommitLog(raw) {
 /** Files that only affect docs/metadata (a change touching only these is a patch release). */
 export function isDocsOnlyFile(file) {
   const path = String(file ?? '').replace(/\\/g, '/')
+  // Runtime prompt/instructions are behavior, even though they are markdown.
+  if (/(?:^|\/)(?:skill|protocol)\//i.test(path)) return false
   if (/^(?:packages\/[^/]+\/)?(?:README|CHANGELOG|LICENSE|AGENTS|CLAUDE)(?:\.[^/]+)?$/i.test(path)) return true
   if (/(?:^|\/)(?:docs?|locale|licenses?)\//i.test(path)) return true
   if (/\.(?:md|mdx|txt)$/i.test(path)) return true
@@ -399,11 +396,36 @@ export function deterministicChangelogBody(commits) {
   return formatChangelogParts(groups)
 }
 
-export function deterministicPlan({ currentlyVersion, commits, bump, nextVersion, notes, changedFiles = [] }) {
-  const chosenBump = bump && bump !== 'auto' ? bump : suggestedBump(currentlyVersion, commits, changedFiles)
-  const version = nextVersion ? normalizeVersion(nextVersion) : bumpVersion(currentlyVersion, chosenBump)
-  const body = notes?.trim() ? String(notes).trim() : deterministicChangelogBody(commits)
-  return { bump: chosenBump, nextVersion: version, changelogBody: body, source: 'deterministic' }
+/** Validate that a planned release version is a SemVer strictly above the current version and market latest. */
+export function validateNextVersion({ currentVersion, nextVersion, marketLatest = null }) {
+  const next = normalizeVersion(nextVersion)
+  if (!SEMVER.test(next)) throw new Error(`目标版本不是合法 SemVer：${String(nextVersion)}`)
+  if (compareSemver(next, currentVersion) <= 0) {
+    throw new Error(`目标版本 ${next} 必须大于当前包版本 ${currentVersion}`)
+  }
+  if (marketLatest && compareSemver(next, marketLatest) <= 0) {
+    throw new Error(`目标版本 ${next} 必须大于市场最新版本 ${marketLatest}（不允许回退/重发已发布版本）`)
+  }
+  return next
+}
+
+/**
+ * Format and validate a generated release commit subject/body. Commit convention:
+ * English type + Chinese subject, subject <= 72 chars (recommended <= 50), body carries why.
+ */
+export function formatCommitMessage(template, vars = {}, { maxSubject = 72 } = {}) {
+  const text = String(template ?? '')
+    .replaceAll('{name}', vars.name ?? '')
+    .replaceAll('{version}', vars.version ?? '')
+    .replaceAll('{tag}', vars.tag ?? '')
+    .trim()
+  if (!text) throw new Error('发布提交信息模板为空')
+  if (text.includes('\n') || text.includes('\r')) throw new Error('发布提交信息 subject 必须是单行')
+  if (text.length > maxSubject) {
+    throw new Error(`发布提交 subject 过长（${text.length} > ${maxSubject}）：${text}；请缩短 release.config.json 的提交模板（如 chore(release): 发布 {version}）`)
+  }
+  if (!/[一-鿿]/.test(text)) throw new Error(`发布提交 subject 需包含中文描述：${text}`)
+  return text
 }
 
 /** Build the Markdown release-notes document (install section + changelog body). */
@@ -416,8 +438,9 @@ export function buildReleaseNotes({ config, plugin, version, tag, commit, body, 
     '通过 GitHub tag/commit 安装（**不发布 npm 包**）：',
     '',
     '```sh',
+    `# 固定 release tag（Release 发布、tag 推送后可用）`,
     `dsh plugin --profile <profile> add "${installTag}"`,
-    `# 或固定 commit：${installSha}`,
+    `# 或固定 commit（始终可用）：${installSha}`,
     '```',
     '',
     `- 市场索引：\`git+${config.repoUrl}.git?path=${encodeURIComponent(marketIndexPath)}&ref=${config.defaultBranch}\``,

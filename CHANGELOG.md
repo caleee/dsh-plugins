@@ -8,6 +8,13 @@
 ### Changed
 
 - 文档：补充 `release.yml` Action 自检（发布前 test/pack/release:check、发布后 strict）与 bot 推送不再触发 `ci.yml` 的说明。
+- 发版自动化（质量环落修）：LLM 环境变量固定为 `RELEASE_LLM_API_BASE/KEY/MODEL`（CLI 与 Action 共用，key 仅 Secrets）；发布提交 subject 缩短为 `chore(release|market): 发布 <version>` 并校验单行/中文/≤72；临时目录默认清理（`--keep-temp` 保留）；`--json` 仅 plan；`gh release` URL 改用 `gh release view` 读取；移除未用 `deterministicPlan`、复用市场展示字段逻辑。
+- 发版自动化测试：新增 `scripts/release/cli.test.mjs`（plan/publish/release-check 9 项集成测试：docs-only bump、LLM 回退、参数守卫、dry-run、脏工作区/重复 tag 拒绝、端到端 publish、legacy/多插件校验）。
+
+### Fixed
+
+- `--llm` 与 `--notes-file` 同时传入时显式报错（不再静默跳过 LLM）；LLM 调用全程捕获异常并清洗 prompt 中的提交文本（防提示注入/换行破坏）；发布前强制 `nextVersion > 当前包版本` 且 `> 市场最新`，拒绝回退/重发；输入/计划 JSON 错误统一友好提示。
+- `isDocsOnlyFile` 区分运行时 `skill/`、`protocol/` 与真正文档；`release-check` 对未发布新插件/新版本在非 strict 模式仅 warning（strict 报错）。
 
 ## [@caleee/dsh-pipeline@0.2.1] - 2026-12-31
 

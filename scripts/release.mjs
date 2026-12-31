@@ -20,25 +20,25 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   addMarketVersion, bumpVersion, buildReleaseNotes, changelogHeadingFor, deterministicChangelogBody,
-  emptyMarketIndex, ensureMarketPlugin, loadConfig,
+  emptyMarketIndex, ensureMarketPlugin, formatCommitMessage, loadConfig,
   findChangelogSection, changelogHeadingCandidates, parseCommitLog, pickPlugin, listPlugins,
   releaseTitle, suggestedBump, tagFor, tagCandidates, normalizeVersion, compareSemver, SEMVER,
-  upsertReleaseSection,
+  upsertReleaseSection, validateNextVersion,
 } from './release/lib.mjs'
 import { generatePlanWithLlm } from './release/llm.mjs'
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = process.env.RELEASE_ROOT ? resolve(process.env.RELEASE_ROOT) : resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const USAGE = `用法:
   node scripts/release.mjs plan    [--plugin <name>] [--bump auto|patch|minor|major | --version X.Y.Z] [--llm] [--json] [--out <file>]
   node scripts/release.mjs publish [--plugin <name>] [--plan <file>] [--bump ... | --version X.Y.Z] [--notes-file <file>] [--llm]
-                                   [--dry-run] [--no-push] [--skip-release] [--force] [--date YYYY-MM-DD]
+                                   [--dry-run] [--no-push] [--skip-release] [--force] [--keep-temp] [--date YYYY-MM-DD]
 
 环境变量（LLM）: RELEASE_LLM_API_BASE / RELEASE_LLM_API_KEY / RELEASE_LLM_MODEL（见 release.config.json）
 发布需要: 干净的 git 工作区、git push 权限、gh CLI（GH_TOKEN 或已登录）。不发 npm 包。`
@@ -76,7 +76,7 @@ function gitOut(args, opts = {}) {
 
 function parseArgs(argv) {
   const [command, ...rest] = argv
-  const opts = { command, bump: 'auto', llm: false, json: false, dryRun: false, force: false, noPush: false, skipRelease: false }
+  const opts = { command, bump: 'auto', llm: false, json: false, dryRun: false, force: false, noPush: false, skipRelease: false, keepTemp: false }
   const valueFlags = {
     '--plugin': 'plugin', '--bump': 'bump', '--version': 'version', '--plan': 'plan',
     '--notes-file': 'notesFile', '--out': 'out', '--date': 'date', '--title': 'title',
@@ -90,6 +90,7 @@ function parseArgs(argv) {
     else if (arg === '--force') opts.force = true
     else if (arg === '--no-push') opts.noPush = true
     else if (arg === '--skip-release') opts.skipRelease = true
+    else if (arg === '--keep-temp') opts.keepTemp = true
     else if (arg === '--help' || arg === '-h') opts.help = true
     else if (valueFlags[arg]) {
       const value = rest[++i]
@@ -97,7 +98,14 @@ function parseArgs(argv) {
       opts[valueFlags[arg]] = value
     } else throw new Error(`未知参数：${arg}\n${USAGE}`)
   }
+  if (command === 'publish' && opts.json) throw new Error('--json 仅用于 plan；publish 始终输出 JSON 结果')
   return opts
+}
+
+function readTextInput(path, label) {
+  try { return readFileSync(resolve(ROOT, path), 'utf8') } catch (error) {
+    throw new Error(`无法读取${label} ${path}：${String(error?.message || error)}`)
+  }
 }
 
 function marketHelpers(config, plugin) {
@@ -168,7 +176,13 @@ function commitsSince(plugin, baseTag) {
 }
 
 async function makePlan(opts, config, plugin) {
+  if (!plugin.pkg.engines?.dsh) throw new Error(`插件 ${plugin.name} 缺少 engines.dsh，无法生成发布计划`)
+  if (opts.llm && opts.notesFile) {
+    throw new Error('--llm 与 --notes-file 不能同时使用：notes 已提供变更文案，无需再调用 LLM（二选一）')
+  }
   const currentVersion = plugin.version
+  const marketBefore = loadMarketIndex(config)
+  const marketLatest = marketBefore.plugins?.find((entry) => entry?.name === plugin.name)?.versions?.[0]?.version ?? null
   const baseTag = baseTagFor(config, plugin.name, currentVersion)
   const commits = commitsSince(plugin, baseTag)
   const changedFiles = baseTag
@@ -182,7 +196,7 @@ async function makePlan(opts, config, plugin) {
   const upToDate = commits.length === 0 && !dirty && !forced
 
   let notes = ''
-  if (opts.notesFile) notes = readFileSync(resolve(ROOT, opts.notesFile), 'utf8').trim()
+  if (opts.notesFile) notes = readTextInput(opts.notesFile, ' --notes-file 文件').trim()
   let llm = { used: false }
   let llmBump = null
   if (opts.llm && !notes && commits.length > 0) {
@@ -199,8 +213,6 @@ async function makePlan(opts, config, plugin) {
       llm = { used: false, error: result.error }
       log(`LLM 计划生成失败，回退确定性计划：${result.error}`)
     }
-  } else if (opts.llm && notes) {
-    llm = { used: false, skipped: 'notes-file 已提供 changelog 正文，跳过 LLM' }
   } else if (opts.llm && commits.length === 0) {
     llm = { used: false, skipped: '无相关提交，跳过 LLM' }
   }
@@ -214,11 +226,12 @@ async function makePlan(opts, config, plugin) {
   let nextVersion
   if (explicitVersion) {
     if (!SEMVER.test(explicitVersion)) throw new Error(`--version 不是合法 SemVer：${opts.version}`)
-    if (compareSemver(explicitVersion, currentVersion) <= 0) throw new Error(`--version ${explicitVersion} 必须大于当前版本 ${currentVersion}`)
     nextVersion = explicitVersion
   } else {
     nextVersion = bumpVersion(currentVersion, bump)
   }
+  // Enforce SemVer monotonicity against both the current package and the market index.
+  validateNextVersion({ currentVersion, nextVersion, marketLatest })
   const tag = tagFor(config, plugin.name, nextVersion)
   const plan = {
     ok: true,
@@ -227,6 +240,7 @@ async function makePlan(opts, config, plugin) {
     nextVersion,
     bump,
     tag,
+    marketLatest,
     baseTag,
     upToDate,
     dirty: dirty !== '',
@@ -260,10 +274,12 @@ function printPlan(plan) {
 }
 
 function loadPlanFile(file, plugin) {
-  const plan = JSON.parse(readFileSync(resolve(ROOT, file), 'utf8'))
+  let plan
+  try { plan = JSON.parse(readFileSync(resolve(ROOT, file), 'utf8')) } catch (error) {
+    throw new Error(`发布计划文件 ${file} 无法读取或不是合法 JSON：${String(error?.message || error)}`)
+  }
   if (!plan || plan.plugin?.name !== plugin.name) throw new Error(`发布计划文件不属于插件 ${plugin.name}`)
   if (!SEMVER.test(String(plan.nextVersion))) throw new Error('发布计划 nextVersion 非法')
-  if (compareSemver(plan.nextVersion, plan.currentVersion) <= 0) throw new Error('发布计划 nextVersion 必须大于 currentVersion')
   return plan
 }
 
@@ -273,7 +289,7 @@ async function cmdPublish(opts, config) {
   let plan
   if (opts.plan) {
     plan = loadPlanFile(opts.plan, plugin)
-    if (opts.notesFile) plan.changelogBody = readFileSync(resolve(ROOT, opts.notesFile), 'utf8').trim()
+    if (opts.notesFile) plan.changelogBody = readTextInput(opts.notesFile, ' --notes-file 文件').trim()
   } else {
     plan = await makePlan(opts, config, plugin)
   }
@@ -289,10 +305,12 @@ async function cmdPublish(opts, config) {
   const status = gitOut(['status', '--porcelain'])
   if (status.trim() !== '') throw new Error(`工作区不干净，请先提交或清理后再发布：\n${status}`)
   const releaseDate = opts.date || new Date().toISOString().slice(0, 10)
-  const nextVersion = plan.nextVersion
+  const marketCurrent = loadMarketIndex(config)
+  const marketLatest = marketCurrent.plugins?.find((entry) => entry?.name === plugin.name)?.versions?.[0]?.version ?? null
+  const nextVersion = validateNextVersion({ currentVersion: plugin.version, nextVersion: plan.nextVersion, marketLatest })
   const tag = tagFor(config, plugin.name, nextVersion)
   if (gitOut(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])) throw new Error(`tag ${tag} 已存在，不能重复发布 ${nextVersion}`)
-  if (!plugin.pkg.engines?.dsh) throw new Error('插件缺少 engines.dsh')
+  if (!plugin.pkg.engines?.dsh) throw new Error(`插件 ${plugin.name} 缺少 engines.dsh，无法发布`)
 
   // 1) package.json version
   const pkgPath = join(plugin.absDir, 'package.json')
@@ -312,7 +330,8 @@ async function cmdPublish(opts, config) {
   // 3) commit A + tag
   const releasePaths = [`${plugin.dir}/package.json`, config.changelog]
   git(['add', '--', ...releasePaths])
-  git(['commit', '--only', '-m', formatCommit(config.releaseCommitMessage, plugin.name, nextVersion, tag),
+  const releaseSubject = formatCommitMessage(config.releaseCommitMessage, { name: plugin.name, version: nextVersion, tag })
+  git(['commit', '--only', '-m', releaseSubject,
     '-m', `why: 发布 ${plugin.name} ${nextVersion}；变更见 ${config.changelog}。`, '--', ...releasePaths])
   const releaseCommit = gitOut(['rev-parse', 'HEAD'])
   git(['tag', '-a', tag, '-m', config.tagMessage.replaceAll('{tag}', tag).replaceAll('{name}', plugin.name).replaceAll('{version}', nextVersion)])
@@ -330,53 +349,65 @@ async function cmdPublish(opts, config) {
   mkdirSync(dirname(marketPath), { recursive: true })
   writeFileSync(marketPath, JSON.stringify(index, null, 2) + '\n')
   git(['add', '--', config.marketIndex])
-  git(['commit', '--only', '-m', formatCommit(config.marketCommitMessage, plugin.name, nextVersion, tag),
+  const marketSubject = formatCommitMessage(config.marketCommitMessage, { name: plugin.name, version: nextVersion, tag })
+  git(['commit', '--only', '-m', marketSubject,
     '-m', `why: 市场索引加入 ${plugin.name}@${nextVersion}，source.commit 指向 ${releaseCommit.slice(0, 12)}。`, '--', config.marketIndex])
   const marketCommit = gitOut(['rev-parse', 'HEAD'])
 
-  // 5) tarball + notes
+  // 5) tarball + notes (temp dir cleaned up unless --keep-temp)
   const tmp = mkdtempSync(join(tmpdir(), 'dsh-release-'))
-  const pack = run('npm', ['pack', '--pack-destination', tmp], { cwd: plugin.absDir })
-  const tgzLine = pack.stdout.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.endsWith('.tgz')).pop()
-  if (!tgzLine) throw new Error(`npm pack 未产出 tarball：${pack.stdout}`)
-  const tarball = join(tmp, basename(tgzLine))
-  const sha256 = createHash('sha256').update(readFileSync(tarball)).digest('hex')
-  const notesText = buildReleaseNotes({
-    config, plugin, version: nextVersion, tag, commit: releaseCommit, body: finalBody, marketIndexPath: config.marketIndex,
-  })
-  const notesFile = join(tmp, 'release-notes.md')
-  writeFileSync(notesFile, notesText)
-
-  // 6) push (main + tag)
-  if (!opts.noPush) {
-    log(`推送 main 与 tag ${tag}…`)
-    git(['push', 'origin', `HEAD:${config.defaultBranch}`])
-    git(['push', 'origin', tag])
-  }
-
-  // 7) GitHub Release
+  let tarballName = null
+  let sha256 = null
   let releaseUrl = null
-  if (!opts.skipRelease) {
-    const existing = run('gh', ['release', 'view', tag, '--repo', config.repo, '--json', 'url', '--jq', '.url'], { allowFail: true })
-    if (existing.status === 0 && existing.stdout.trim()) {
-      releaseUrl = existing.stdout.trim()
-      log(`Release ${tag} 已存在，跳过创建：${releaseUrl}`)
-    } else {
-      const created = run('gh', [
-        'release', 'create', tag, tarball,
-        '--repo', config.repo,
-        '--title', opts.title || releaseTitle(plugin, nextVersion),
-        '--notes-file', notesFile,
-      ])
-      releaseUrl = created.stdout.trim().split(/\r?\n/).pop() || null
-      log(`Release 已创建：${releaseUrl}`)
-    }
-  }
+  try {
+    const pack = run('npm', ['pack', '--pack-destination', tmp], { cwd: plugin.absDir })
+    const tgzLine = pack.stdout.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.endsWith('.tgz')).pop()
+    if (!tgzLine) throw new Error(`npm pack 未产出 tarball：${pack.stdout}`)
+    const tarball = join(tmp, basename(tgzLine))
+    tarballName = basename(tgzLine)
+    sha256 = createHash('sha256').update(readFileSync(tarball)).digest('hex')
+    const notesText = buildReleaseNotes({
+      config, plugin, version: nextVersion, tag, commit: releaseCommit, body: finalBody, marketIndexPath: config.marketIndex,
+    })
+    const notesFile = join(tmp, 'release-notes.md')
+    writeFileSync(notesFile, notesText)
 
-  // 8) strict consistency check
-  if (!opts.noPush && !opts.skipRelease) {
-    const check = run(process.execPath, [join(ROOT, 'scripts', 'release-check.mjs'), '--strict'], { cwd: ROOT })
-    log(check.stdout.trim() || 'release-check --strict 通过')
+    // 6) push (main + tag)
+    if (!opts.noPush) {
+      log(`推送 main 与 tag ${tag}…`)
+      git(['push', 'origin', `HEAD:${config.defaultBranch}`])
+      git(['push', 'origin', tag])
+    }
+
+    // 7) GitHub Release
+    if (!opts.skipRelease) {
+      const existing = run('gh', ['release', 'view', tag, '--repo', config.repo, '--json', 'url', '--jq', '.url'], { allowFail: true })
+      if (existing.status === 0 && existing.stdout.trim()) {
+        releaseUrl = existing.stdout.trim()
+        log(`Release ${tag} 已存在，跳过创建：${releaseUrl}`)
+      } else {
+        run('gh', [
+          'release', 'create', tag, tarball,
+          '--repo', config.repo,
+          '--title', opts.title || releaseTitle(plugin, nextVersion),
+          '--notes-file', notesFile,
+        ], { allowFail: true })
+        const viewed = run('gh', ['release', 'view', tag, '--repo', config.repo, '--json', 'url', '--jq', '.url'], { allowFail: true })
+        releaseUrl = viewed.stdout.trim() || null
+        if (!releaseUrl) throw new Error(`gh release create ${tag} 后无法读取 Release URL`)
+        log(`Release 已创建：${releaseUrl}`)
+      }
+    }
+
+    // 8) strict consistency check
+    if (!opts.noPush && !opts.skipRelease) {
+      const check = run(process.execPath, [join(ROOT, 'scripts', 'release-check.mjs'), '--strict'], { cwd: ROOT })
+      log(check.stdout.trim() || 'release-check --strict 通过')
+    }
+  } finally {
+    if (!opts.keepTemp) {
+      try { rmSync(tmp, { recursive: true, force: true }) } catch {}
+    }
   }
 
   return {
@@ -388,8 +419,9 @@ async function cmdPublish(opts, config) {
     tag,
     releaseCommit,
     marketCommit,
-    tarball,
+    tarballName,
     tarballSha256: sha256,
+    tarballKept: Boolean(opts.keepTemp),
     releaseUrl,
     pushed: !opts.noPush,
     marketIndex: config.marketIndex,
@@ -400,10 +432,6 @@ async function cmdPublish(opts, config) {
 function extractBodyFromChangelog(oldText, newText, fallback, config, name, version) {
   const found = findChangelogSection(newText, changelogHeadingCandidates(config, name, version))
   return found?.body || fallback
-}
-
-function formatCommit(template, name, version, tag) {
-  return template.replaceAll('{name}', name).replaceAll('{version}', version).replaceAll('{tag}', tag)
 }
 
 async function main() {

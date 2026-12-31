@@ -21,7 +21,7 @@ import {
   changelogHeadingCandidates, compareSemver, findChangelogSection, listPlugins, loadConfig, SEMVER, tagCandidates,
 } from './release/lib.mjs'
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = process.env.RELEASE_ROOT ? resolve(process.env.RELEASE_ROOT) : resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const flags = new Set(process.argv.slice(2))
 const strict = flags.has('--strict')
 const jsonOut = flags.has('--json')
@@ -87,8 +87,8 @@ for (const plugin of plugins) {
   if (pkg.private === true) err(`${plugin.name}: package.json 不应设 private: true（需要可安装的包元数据）`)
   if (pkg.name !== plugin.name) err(`${plugin.name}: 包名与目录发现结果不一致`)
 
-  const heading = findChangelogSection(changelog, changelogHeadingCandidates(config, plugin.name, plugin.version))
-  if (!heading) err(`${plugin.name}: ${config.changelog} 缺少版本 ${plugin.version} 的条目（期望标签 ${changelogHeadingCandidates(config, plugin.name, plugin.version).map((v) => `[${v}]`).join(' 或 ')}）`)
+  const headingMissingMessage = `${plugin.name}: ${config.changelog} 缺少版本 ${plugin.version} 的条目（期望标签 ${changelogHeadingCandidates(config, plugin.name, plugin.version).map((v) => `[${v}]`).join(' 或 ')}）`
+  const hasHeading = Boolean(findChangelogSection(changelog, changelogHeadingCandidates(config, plugin.name, plugin.version)))
 
   const marketPlugin = market?.plugins?.find((entry) => entry?.name === plugin.name)
   if (!marketPlugin) {
@@ -97,10 +97,19 @@ for (const plugin of plugins) {
     if (strict) err(message)
     else warn(message)
     if (tag) err(`${plugin.name}: 已存在 tag ${tag.tag} 但市场索引缺少条目`)
+    if (!hasHeading) {
+      if (strict || tag) err(headingMissingMessage)
+      else warn(headingMissingMessage)
+    }
     continue
   }
   const entries = Array.isArray(marketPlugin.versions) ? marketPlugin.versions : []
   if (entries.length === 0) { err(`${plugin.name}: 市场条目 versions 不能为空`); continue }
+  const released = entries.some((entry) => entry?.version === plugin.version)
+  if (!hasHeading) {
+    if (released || strict) err(headingMissingMessage)
+    else warn(headingMissingMessage)
+  }
   const sorted = [...entries].sort((a, b) => compareSemver(b?.version, a?.version))
   if (entries.map((e) => e?.version).join(',') !== sorted.map((e) => e?.version).join(',')) {
     err(`${plugin.name}: 市场 versions 必须按 SemVer 降序`)

@@ -23,17 +23,17 @@ user-invocable: true
 node scripts/release.mjs plan --plugin @caleee/dsh-pipeline --llm --json > /tmp/release-plan.json
 ```
 
-- `--llm` 调用 OpenAI 兼容端点（`RELEASE_LLM_API_BASE` / `RELEASE_LLM_API_KEY` / `RELEASE_LLM_MODEL`；本机默认走 magpie 网关 `http://127.0.0.1:3425/v1` + `opencode-go/deepseek-v4.1-flash`），基于 `上个 tag..HEAD` 的提交与 diff 统计，输出：
+- `--llm` 调用 OpenAI 兼容端点（固定环境变量 `RELEASE_LLM_API_BASE` / `RELEASE_LLM_API_KEY` / `RELEASE_LLM_MODEL`；本机默认走 magpie 网关 `http://127.0.0.1:3425/v1` + `opencode-go/deepseek-v4.1-flash`），基于 `上个 tag..HEAD` 的提交、插件目录实际变更文件与 diff 统计，输出：
   - `bump`（`patch|minor|major`；0.x：BREAKING/feat → minor，否则 patch）
   - `changelogBody`（`### Added/Changed/Fixed` 分组的中文条目）
   - `nextVersion`、`tag`（`<package>@<version>`）、`llm`（是否使用/模型/理由/错误）
 - LLM 不可用时脚本自动回退到确定性计划（按 commit type 分组），并在 `llm.error` 中说明；**不要因为 LLM 失败而编造变更**。
-- 需要指定版本时：`--version X.Y.Z`；需要固定 bump：`--bump patch|minor|major`。也支持 `--no-llm` 纯确定性计划。
+- 需要指定版本时：`--version X.Y.Z`；需要固定 bump：`--bump patch|minor|major`。也支持 `--no-llm` 纯确定性计划。`--llm` 与 `--notes-file` 互斥；`--json` 仅用于 `plan`（`publish` 始终输出 JSON）。
 
 **agent 审核计划**（必做）：
 
 - 对照 `git log <baseTag>..HEAD -- <plugin.dir>` 核对 `changelogBody`：只能写实际提交里的变更，删掉臆造/重复/内部实现噪音；补上遗漏的用户可见变更。
-- 确认 `nextVersion` 符合 SemVer 与本次变更级别；如用户指定版本，以 `--version` 为准重跑/修改 `plan.json`。
+- 确认 `nextVersion` 符合 SemVer 与本次变更级别；如用户指定版本，以 `--version` 为准重跑/修改 `plan.json`。`publish` 会强制 `nextVersion > 当前包版本` 且 `> 市场最新`（不允许回退/重发）。
 - 需要手改时，编辑 `/tmp/release-plan.json` 的 `changelogBody`（或写一个 notes 文件，发布时用 `--notes-file`）；不要直接改 `package.json`/`CHANGELOG.md` 绕过脚本。
 - 计划如有问题已改好，再进入发布。
 
@@ -81,8 +81,8 @@ git ls-remote origin "refs/tags/<tag>"
 
 1. 计算/加载计划（`--plan` 优先；否则调用 LLM 或确定性回退）。
 2. 应用：`packages/<plugin>/package.json` version → `nextVersion`；`CHANGELOG.md` 写入 `## [<name>@<version>] - YYYY-MM-DD` 章节（若有手写的 `Unreleased` 内容则优先搬入）。
-3. 提交 A（精确 pathspec：包清单 + CHANGELOG，`chore(release): ...`）→ annotated tag `<name>@<version>`。
-4. 更新 `market/index.json`（自动生成/刷新插件条目与 icon，versions 降序，`source.commit = A`）→ 提交 B（`chore(market): ...`）。
+3. 提交 A（精确 pathspec：包清单 + CHANGELOG，subject `chore(release): 发布 <version>`，body 含插件名/版本；校验单行/中文/≤72）→ annotated tag `<name>@<version>`。
+4. 更新 `market/index.json`（自动生成/刷新插件条目与 icon，versions 降序，`source.commit = A`）→ 提交 B（`chore(market): 发布 <version>`）。
 5. `npm pack` 生成 tarball（仅 Release 附件/归档）+ SHA256；生成 release notes（安装段 + changelog）。
 6. `git push origin HEAD:main` + `git push origin <tag>`；`gh release create`（已存在则跳过）。
 7. `node scripts/release-check.mjs --strict` 最终校验。
@@ -96,7 +96,7 @@ git ls-remote origin "refs/tags/<tag>"
 
 ## 新插件
 
-新插件放进 `packages/<name>/`（含 `package.json` 的 `dsh.bundle.patch`、`icon.svg`、`locale/{en,zh}.json`、`README.md`）即自动纳入 `listPlugins` 与 `release-check`；市场条目会从 `locale`/`icon`/`package.json` 自动生成（分类/标签可在 `release.config.json` 的 `market.plugins` 补充）。首次发布：`node scripts/release.mjs plan --plugin <name> --bump minor --llm --json` → 发布。详细清单见 `docs/ADDING_PLUGIN.md`。
+新插件放进 `packages/<name>/`（含 `package.json` 的 `dsh.bundle.patch`、`icon.svg`、`locale/{en,zh}.json`、`README.md`）即自动纳入 `listPlugins` 与 `release-check`；市场条目会从 `locale`/`icon`/`package.json` 自动生成（分类/标签可在 `release.config.json` 的 `market.plugins` 补充）。`package.json` 初始版本用 `0.0.0`；首次发布：`node scripts/release.mjs plan --plugin <name> --bump minor --llm --json`（→ 0.1.0）→ 发布。详细清单见 `docs/ADDING_PLUGIN.md`。
 
 ## 硬性禁止
 
