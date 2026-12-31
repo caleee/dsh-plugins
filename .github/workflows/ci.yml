@@ -24,7 +24,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm -r test
+      - run: pnpm test
 
       - run: pnpm --filter @caleee/dsh-pipeline exec npm pack --dry-run
 

@@ -5,7 +5,7 @@
 ## 工程约定
 
 - **Node ESM + pnpm workspace**：包在 `packages/*`；改包后跑 `pnpm install` 更新 lockfile。
-- **门禁**：`pnpm -r test` 必须全绿；改动后跑 `pnpm pack:check` 确认发布文件清单。
+- **门禁**：`pnpm test`（包测试 + 发布脚本测试）必须全绿；改动后跑 `pnpm pack:check`；发版相关改动跑 `pnpm release:check`。
 - **运行时依赖边界**：插件只依赖 DSH 官方 base 服务与 `@deepseek-ai/dsh-tools`（peer）；**不依赖**第三方插件（dsh-grill / sonata / mattpocock-skills-dsh 等）或本机 skills，也不调用 human slash 命令；功能全部内置于 `packages/dsh-pipeline`。
 - **测试**：每个包 `node --test`；纯函数在 `lib.js`，接线在 `index.js`；插件级测试用 mock ctx（见 `tests/`）。
 - **文档**：包内 `README.md`（安装/触发/六环/配置）、`docs/DETAIL.md`（市场详情）、`locale/{en,zh}.json`；跨仓文档同步仅在 M12 进行。
@@ -15,13 +15,15 @@
 
 - **计划落点**：`.agents/plans/`，索引 `.agents/plans/index.md`
 - **报告落点**：`.agents/reviews/`
-- **门禁命令**：`pnpm -r test`
+- **门禁命令**：`pnpm test`
 - **审查基准**：`main`
 - **红线**：推送/发版（`git push` / tag / Release）须用户明确点名（用户已授权推送以支持 GitHub 安装）；**不发 npm 包**；插件运行时不依赖第三方插件或外部 skills；不手改用户 profile 文件（安装/切换走 `dsh plugin` CLI）
 - **提交纪律**：`git commit --only <精确 pathspec>`；禁裸 `git add -A` / 裸 `git commit`；subject 中文、Type 英文、body 写 why；提交后 push 按用户指令（本仓默认不自动 push）
 
-## 分发（GitHub）
+## 发版（agent-LLM 驱动，GitHub-only，多插件通用）
 
-- 分发方式：GitHub 仓库 + `path:/packages/dsh-pipeline`（`github:caleee/dsh-plugins#<commit-sha|main>&path:/packages/dsh-pipeline`）；**不发布 npm 包**。
-- 推送前核对：`pnpm -r test`、`pnpm pack:check`（仅用于校验打包清单/本地 tarball，不发布）。
-- 不自动创建 tag / Release / 市场索引。
+- **发版入口**：项目 skill `.dsh/skills/dsh-plugin-release/SKILL.md` + `docs/RELEASING.md`；脚本 `scripts/release.mjs`（`plan` / `publish`），配置 `release.config.json`。
+- **标准流程**：`node scripts/release.mjs plan --plugin <name> --llm --json`（LLM 依据上个 tag 以来触及插件目录的提交生成 bump + CHANGELOG，失败自动回退确定性计划）→ agent 对照 `git log` 审核 → 触发 GitHub Action `.github/workflows/release.yml`（composite action `.github/actions/release`，传入 `plugin`/`version` 或 `bump`/`notes`）或本机 `node scripts/release.mjs publish --plugin <name> --plan <file>`。脚本负责 bump、CHANGELOG、commit、tag、市场索引、tarball、push、GitHub Release、`release:check --strict`。
+- **多插件**：`packages/*`（含 `dsh.bundle.patch`）自动发现；**一次发布一个插件**；tag `<package>@<version>`；市场条目/icon/title 自动从包 locale/icon/package.json 生成；新插件清单见 `docs/ADDING_PLUGIN.md`。历史 `v0.2.0` 通过 `release.config.json` 的 `legacyTags`/`legacyChangelogHeadings` 兼容。
+- **一致性门禁**：`pnpm release:check`（`--strict` 用于发布）；CI 运行 `pnpm test` + `pnpm pack:check` + `pnpm release:check`（checkout 需 `fetch-depth: 0`）。禁止绕过脚本手改版本/手打 tag/手改市场索引。
+- **红线**：只有用户明确要求发版后才 push/tag/Create Release；**不发 npm 包**（不 `npm publish`）；不移动/重打已发布 tag；不改已发布版本的 `market source.commit`；LLM 生成的变更文案必须经 agent 对照提交审核，不得编造。

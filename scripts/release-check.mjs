@@ -1,44 +1,37 @@
 #!/usr/bin/env node
 /**
- * Version / release consistency gate for the single-package dsh-plugins repo.
+ * Multi-plugin version / release consistency gate for dsh-plugins.
  *
- * Checks the single source of truth (`packages/dsh-pipeline/package.json` version)
- * against CHANGELOG, the plugin market index, git tags and the package.json at the
- * market-listed commit. No npm registry involved: distribution is GitHub-only.
+ * For every releasable package (packages/* with dsh.bundle.patch) it checks:
+ *   - package version is SemVer, engines.dsh present, CHANGELOG has the version entry;
+ *   - the plugin market index has an entry whose versions are valid/sorted and each
+ *     version's git commit exists and carries the same package version/engines/name;
+ *   - the release tag (config tagFormat, or configured legacy tag like v0.2.0) exists
+ *     and points at that commit;
+ *   - the current tree version is published, or is a newer unreleased dev version
+ *     (warning; error with --strict).
  *
- * Usage:
- *   node scripts/release-check.mjs            # allow an unreleased dev version (warn)
- *   node scripts/release-check.mjs --strict   # current tree version must be released
- *   node scripts/release-check.mjs --json
+ * Usage: node scripts/release-check.mjs [--strict] [--json]
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import {
+  changelogHeadingCandidates, compareSemver, findChangelogSection, listPlugins, loadConfig, SEMVER, tagCandidates,
+} from './release/lib.mjs'
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const flags = new Set(process.argv.slice(2))
 const strict = flags.has('--strict')
 const jsonOut = flags.has('--json')
 const errors = []
 const warnings = []
-const info = {}
-const err = (message) => errors.push(message)
-const warn = (message) => warnings.push(message)
+const pluginsInfo = []
 
-const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
-const COMMIT = /^[0-9a-f]{40}$/
-const GIT_URL = 'https://github.com/caleee/dsh-plugins.git'
-const PACKAGE_PATH = 'packages/dsh-pipeline'
+function err(message) { errors.push(message) }
+function warn(message) { warnings.push(message) }
 
-function readText(path) {
-  try { return readFileSync(join(ROOT, path), 'utf8') } catch { return '' }
-}
-function readJson(path) {
-  const text = readText(path)
-  if (!text) { err(`无法读取 ${path}`); return null }
-  try { return JSON.parse(text) } catch (error) { err(`${path} 不是合法 JSON：${String(error.message || error)}`); return null }
-}
 function git(args) {
   try {
     return execFileSync('git', ['-C', ROOT, ...args], {
@@ -46,156 +39,155 @@ function git(args) {
     }).replace(/[ \t\r\n]+$/, '')
   } catch { return '' }
 }
+
 function isShallow() {
   return git(['rev-parse', '--is-shallow-repository']) === 'true'
 }
 
-function semverParts(value) {
-  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(String(value ?? ''))
-  if (!m) return null
-  return { core: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ?? null }
-}
-function compareSemver(a, b) {
-  const pa = semverParts(a)
-  const pb = semverParts(b)
-  if (!pa || !pb) return 0
-  for (let i = 0; i < 3; i++) {
-    if (pa.core[i] !== pb.core[i]) return pa.core[i] - pb.core[i]
+function readJson(path, label, { optional = false } = {}) {
+  let text
+  try { text = readFileSync(path, 'utf8') } catch {
+    if (optional) return null
+    err(`无法读取 ${label}`)
+    return null
   }
-  if (pa.pre === pb.pre) return 0
-  if (pa.pre === null) return 1
-  if (pb.pre === null) return -1
-  const as = pa.pre.split('.')
-  const bs = pb.pre.split('.')
-  for (let i = 0; i < Math.max(as.length, bs.length); i++) {
-    if (as[i] === undefined) return -1
-    if (bs[i] === undefined) return 1
-    const an = /^\d+$/.test(as[i])
-    const bn = /^\d+$/.test(bs[i])
-    if (an && bn) { if (Number(as[i]) !== Number(bs[i])) return Number(as[i]) - Number(bs[i]) }
-    else if (an !== bn) return an ? -1 : 1
-    else if (as[i] !== bs[i]) return as[i] < bs[i] ? -1 : 1
+  try { return JSON.parse(text) } catch (error) {
+    err(`${label} 不是合法 JSON：${String(error.message || error)}`)
+    return null
   }
-  return 0
 }
 
-const pkg = readJson(`${PACKAGE_PATH}/package.json`)
-const changelog = readText('CHANGELOG.md')
-const market = readJson('market/index.json')
+const config = loadConfig(ROOT)
+const changelog = (() => { try { return readFileSync(join(ROOT, config.changelog), 'utf8') } catch { err(`无法读取 ${config.changelog}`); return '' } })()
+const market = readJson(join(ROOT, config.marketIndex), config.marketIndex)
+const shallow = isShallow()
+const plugins = listPlugins(ROOT, config)
 
-const version = pkg?.version
-info.version = version ?? null
-info.strict = strict
-
-if (!pkg) {
-  // errors already reported by readJson
-} else {
-  if (!version || !SEMVER.test(version)) err(`包 version 必须是精确 SemVer：${String(version)}`)
-  if (typeof pkg.name !== 'string' || !pkg.name) err('包缺少 name')
-  if (!pkg.engines?.dsh) err('包缺少 engines.dsh 兼容范围')
-  if (!changelog.includes(`## [${version}]`)) err(`CHANGELOG.md 缺少 ## [${version}] 章节`)
-  // Distribution stays GitHub-only; an npm-published artifact is out of scope by policy.
-  if (pkg.private === true) err('package.json 不应再设 private: true（GitHub 安装需要可发布/安装的包元数据）')
-}
-
+if (plugins.length === 0) err('没有发现可发布插件（packages/* 含 dsh.bundle.patch）')
 if (market) {
-  if (market.format !== 1) err('market/index.json format 必须为 1')
-  const plugins = Array.isArray(market.plugins) ? market.plugins : []
-  const plugin = plugins.find((entry) => entry?.name === pkg?.name)
-  if (!plugin) {
-    err(`market/index.json 缺少插件条目 ${pkg?.name}`)
-  } else {
-    const entries = Array.isArray(plugin.versions) ? plugin.versions : []
-    if (entries.length === 0) err('market/index.json 插件 versions 不能为空')
-    const sorted = [...entries].sort((a, b) => compareSemver(b?.version, a?.version))
-    if (entries.map((entry) => entry?.version).join(',') !== sorted.map((entry) => entry?.version).join(',')) {
-      err('market/index.json versions 必须按 SemVer 降序排列')
-    }
-    info.marketLatest = entries[0]?.version ?? null
-    const shallow = isShallow()
-
-    for (const entry of entries) {
-      const v = entry?.version
-      if (!SEMVER.test(String(v))) { err(`市场条目 version 非法：${String(v)}`); continue }
-      if (!Number.isInteger(entry.publishTimestamp) || entry.publishTimestamp < 0) {
-        err(`市场条目 ${v} publishTimestamp 必须是非负整数 Unix 秒`)
-      }
-      if (!entry.source || entry.source.type !== 'git') {
-        err(`市场条目 ${v} source.type 必须为 git（本项目不发 npm 包）`)
-      } else {
-        if (entry.source.url !== GIT_URL) err(`市场条目 ${v} source.url 必须为 ${GIT_URL}`)
-        if (!COMMIT.test(String(entry.source.commit))) err(`市场条目 ${v} source.commit 必须是 40 位小写 hex`)
-        if (entry.source.path !== PACKAGE_PATH) err(`市场条目 ${v} source.path 必须为 ${PACKAGE_PATH}`)
-      }
-      if (!entry.engines || typeof entry.engines.dsh !== 'string' || !entry.engines.dsh) {
-        err(`市场条目 ${v} 缺少 engines.dsh`)
-      }
-      if (entry.engines?.dsh && pkg?.engines?.dsh && entry.engines.dsh !== pkg.engines.dsh) {
-        err(`市场条目 ${v} engines.dsh=${entry.engines.dsh} 与包 ${pkg.engines.dsh} 不一致`)
-      }
-      const commit = entry.source?.commit
-      if (COMMIT.test(String(commit))) {
-        const resolved = git(['rev-parse', '--verify', `${commit}^{commit}`])
-        if (!resolved) {
-          if (shallow) warn(`浅克隆看不到 commit ${commit?.slice(0, 12)}…（市场条目 ${v}），跳过内容核对`)
-          else err(`市场条目 ${v} 的 source.commit ${commit} 在本地 git 中不存在`)
-        } else {
-          const raw = git(['show', `${commit}:${PACKAGE_PATH}/package.json`])
-          if (!raw) err(`无法读取市场条目 ${v} 指向 commit 的包清单`)
-          else {
-            try {
-              const at = JSON.parse(raw)
-              if (at.version !== v) err(`市场条目 ${v} 指向 commit 的包版本是 ${String(at.version)}`)
-              if (at.engines?.dsh !== entry.engines?.dsh) {
-                err(`市场条目 ${v} 指向 commit 的 engines.dsh (${String(at.engines?.dsh)}) 与市场条目不一致`)
-              }
-            } catch { err(`市场条目 ${v} 指向 commit 的 package.json 无法解析`) }
-          }
-        }
-        const tag = git(['rev-parse', '--verify', `refs/tags/v${v}^{commit}`])
-        if (!tag) {
-          if (shallow) warn(`浅克隆看不到 tag v${v}，跳过 tag 核对`)
-          else err(`缺少 annotated tag v${v}（应指向 ${commit}）`)
-        } else if (tag !== commit) {
-          err(`tag v${v} 指向 ${tag}，但市场条目 source.commit 是 ${commit}（应一致）`)
-        }
-      }
-    }
-
-    if (version && SEMVER.test(version)) {
-      const current = entries.find((entry) => entry?.version === version)
-      if (!current) {
-        const latest = entries[0]?.version
-        if (latest && compareSemver(version, latest) > 0) {
-          const message = `当前工作树版本 ${version} 尚未发布（市场最新 ${latest}，无 tag v${version}）`
-          if (strict) err(message)
-          else warn(message)
-        } else if (latest && compareSemver(version, latest) < 0) {
-          err(`当前包版本 ${version} 低于市场最新 ${latest}`)
-        } else {
-          err(`市场索引缺少当前版本 ${version}`)
-        }
-      } else {
-        info.published = true
-      }
-    }
-  }
+  if (market.format !== 1) err(`${config.marketIndex} format 必须为 1`)
+  if (!Array.isArray(market.plugins)) err(`${config.marketIndex} plugins 必须为数组`)
 }
 
-// Tag check even if the market entry is absent: a stray tag is harmless, but a released
-// current version must have its tag; --strict catches missing market/tag for current.
-if (version && SEMVER.test(version)) {
-  const tag = git(['rev-parse', '--verify', `refs/tags/v${version}^{commit}`])
-  if (!tag && strict) err(`缺少 tag v${version}（--strict 要求当前版本已发布）`)
+/** Find the existing release tag for (name, version) among canonical + configured legacy tags. */
+function findReleaseTag(name, version) {
+  for (const tag of tagCandidates(config, name, version)) {
+    const sha = git(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])
+    if (sha) return { tag, sha }
+  }
+  return null
+}
+
+for (const plugin of plugins) {
+  const info = { plugin: plugin.name, dir: plugin.dir, version: plugin.version, published: false, marketLatest: null, tag: null }
+  pluginsInfo.push(info)
+  const pkg = plugin.pkg
+  if (!SEMVER.test(String(plugin.version))) err(`${plugin.name}: package.json version 非法：${String(plugin.version)}`)
+  if (!pkg.engines?.dsh) err(`${plugin.name}: 缺少 engines.dsh`)
+  if (pkg.private === true) err(`${plugin.name}: package.json 不应设 private: true（需要可安装的包元数据）`)
+  if (pkg.name !== plugin.name) err(`${plugin.name}: 包名与目录发现结果不一致`)
+
+  const heading = findChangelogSection(changelog, changelogHeadingCandidates(config, plugin.name, plugin.version))
+  if (!heading) err(`${plugin.name}: ${config.changelog} 缺少版本 ${plugin.version} 的条目（期望标签 ${changelogHeadingCandidates(config, plugin.name, plugin.version).map((v) => `[${v}]`).join(' 或 ')}）`)
+
+  const marketPlugin = market?.plugins?.find((entry) => entry?.name === plugin.name)
+  if (!marketPlugin) {
+    const tag = findReleaseTag(plugin.name, plugin.version)
+    const message = `${plugin.name}: ${config.marketIndex} 缺少插件条目（当前版本 ${plugin.version} 尚未发布）`
+    if (strict) err(message)
+    else warn(message)
+    if (tag) err(`${plugin.name}: 已存在 tag ${tag.tag} 但市场索引缺少条目`)
+    continue
+  }
+  const entries = Array.isArray(marketPlugin.versions) ? marketPlugin.versions : []
+  if (entries.length === 0) { err(`${plugin.name}: 市场条目 versions 不能为空`); continue }
+  const sorted = [...entries].sort((a, b) => compareSemver(b?.version, a?.version))
+  if (entries.map((e) => e?.version).join(',') !== sorted.map((e) => e?.version).join(',')) {
+    err(`${plugin.name}: 市场 versions 必须按 SemVer 降序`)
+  }
+  info.marketLatest = entries[0]?.version ?? null
+
+  for (const entry of entries) {
+    const v = entry?.version
+    if (!SEMVER.test(String(v))) { err(`${plugin.name}: 市场条目 version 非法：${String(v)}`); continue }
+    if (!Number.isInteger(entry.publishTimestamp) || entry.publishTimestamp < 0) {
+      err(`${plugin.name}@${v}: market publishTimestamp 必须是非负整数 Unix 秒`)
+    }
+    if (!entry.source || entry.source.type !== 'git') {
+      err(`${plugin.name}@${v}: market source.type 必须为 git（本项目不发 npm 包）`)
+      continue
+    }
+    if (entry.source.url !== config.gitUrl) err(`${plugin.name}@${v}: market source.url 必须为 ${config.gitUrl}`)
+    if (!/^[0-9a-f]{40}$/.test(String(entry.source.commit))) { err(`${plugin.name}@${v}: source.commit 必须是 40 位小写 hex`); continue }
+    if (entry.source.path !== plugin.dir) err(`${plugin.name}@${v}: market source.path 必须为 ${plugin.dir}`)
+    if (!entry.engines || typeof entry.engines.dsh !== 'string' || !entry.engines.dsh) {
+      err(`${plugin.name}@${v}: market 条目缺少 engines.dsh`)
+    } else if (entry.engines.dsh !== pkg.engines?.dsh && v === plugin.version) {
+      err(`${plugin.name}@${v}: market engines.dsh=${entry.engines.dsh} 与当前包 ${pkg.engines?.dsh} 不一致`)
+    }
+    const commit = entry.source.commit
+    const resolved = git(['rev-parse', '--verify', `${commit}^{commit}`])
+    if (!resolved) {
+      if (shallow) warn(`浅克隆看不到 commit ${String(commit).slice(0, 12)}…（${plugin.name}@${v}），跳过内容核对`)
+      else err(`${plugin.name}@${v}: source.commit ${commit} 在本地 git 中不存在`)
+    } else {
+      const raw = git(['show', `${commit}:${plugin.dir}/package.json`])
+      if (!raw) err(`${plugin.name}@${v}: 无法读取 source.commit 下的 package.json`)
+      else {
+        try {
+          const at = JSON.parse(raw)
+          if (at.version !== v) err(`${plugin.name}@${v}: source.commit 下的包版本是 ${String(at.version)}`)
+          if (at.name !== plugin.name) err(`${plugin.name}@${v}: source.commit 下的包名是 ${String(at.name)}`)
+          if (entry.engines?.dsh && at.engines?.dsh !== entry.engines.dsh) {
+            err(`${plugin.name}@${v}: source.commit 下 engines.dsh (${String(at.engines?.dsh)}) 与市场条目不一致`)
+          }
+        } catch { err(`${plugin.name}@${v}: source.commit 下的 package.json 无法解析`) }
+      }
+    }
+    const releaseTag = findReleaseTag(plugin.name, v)
+    if (!releaseTag) {
+      if (shallow) warn(`浅克隆看不到 ${plugin.name}@${v} 的 release tag，跳过 tag 核对`)
+      else err(`${plugin.name}@${v}: 缺少 release tag（${tagCandidates(config, plugin.name, v).join(' 或 ')}）`)
+    } else if (resolved && releaseTag.sha !== resolved) {
+      err(`${plugin.name}@${v}: tag ${releaseTag.tag} 指向 ${releaseTag.sha}，但市场 source.commit 是 ${commit}`)
+    } else {
+      if (v === plugin.version) info.tag = releaseTag.tag
+    }
+    const cdHeading = findChangelogSection(changelog, changelogHeadingCandidates(config, plugin.name, v))
+    if (!cdHeading) err(`${plugin.name}@${v}: ${config.changelog} 缺少该版本的条目`)
+  }
+
+  const current = entries.find((entry) => entry?.version === plugin.version)
+  if (current) {
+    info.published = true
+  } else {
+    const latest = entries[0]?.version
+    if (latest && compareSemver(plugin.version, latest) > 0) {
+      const message = `${plugin.name}@${plugin.version} 尚未发布（市场最新 ${latest}，无对应 tag）`
+      if (strict) err(message)
+      else warn(message)
+    } else if (latest && compareSemver(plugin.version, latest) < 0) {
+      err(`${plugin.name}: 当前包版本 ${plugin.version} 低于市场最新 ${latest}`)
+    } else {
+      err(`${plugin.name}: 市场索引缺少当前版本 ${plugin.version}`)
+    }
+  }
+  if (current && !info.tag) {
+    const releaseTag = findReleaseTag(plugin.name, plugin.version)
+    if (releaseTag) info.tag = releaseTag.tag
+    else if (strict) err(`${plugin.name}: 缺少当前版本 ${plugin.version} 的 release tag`)
+  }
 }
 
 if (jsonOut) {
-  console.log(JSON.stringify({ ok: errors.length === 0, ...info, errors, warnings }, null, 2))
+  console.log(JSON.stringify({ ok: errors.length === 0, strict, plugins: pluginsInfo, errors, warnings }, null, 2))
 } else {
-  console.log(`release-check: ${pkg?.name ?? '?'} @ ${info.version ?? '?'}${strict ? ' (strict)' : ''}`)
+  console.log(`release-check${strict ? ' (strict)' : ''}: ${plugins.map((p) => `${p.name}@${p.version}`).join(', ') || '无插件'}`)
+  for (const info of pluginsInfo) {
+    console.log(`  - ${info.plugin}: ${info.version}${info.published ? ' 已发布' : ' 未发布'}${info.marketLatest ? `（市场最新 ${info.marketLatest}）` : ''}${info.tag ? ` tag=${info.tag}` : ''}`)
+  }
   for (const message of warnings) console.log(`  WARN  ${message}`)
   for (const message of errors) console.log(`  ERROR ${message}`)
-  if (errors.length === 0) console.log(`  PASS${info.marketLatest ? `（市场最新 ${info.marketLatest}）` : ''}`)
-  else console.log(`  FAIL（${errors.length} 个错误）`)
+  console.log(errors.length === 0 ? '  PASS' : `  FAIL（${errors.length} 个错误）`)
 }
 process.exit(errors.length > 0 ? 1 : 0)

@@ -6,8 +6,11 @@
   "type": "module",
   "packageManager": "pnpm@10.34.5",
   "scripts": {
-    "test": "pnpm -r test",
+    "test": "pnpm -r test && node --test scripts/release/*.test.mjs",
+    "test:packages": "pnpm -r test",
     "pack:check": "pnpm --filter @caleee/dsh-pipeline exec npm pack --dry-run",
+    "release:plan": "node scripts/release.mjs plan",
+    "release:publish": "node scripts/release.mjs publish",
     "release:check": "node scripts/release-check.mjs",
     "release:check:strict": "node scripts/release-check.mjs --strict"
   },

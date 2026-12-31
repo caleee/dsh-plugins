@@ -1,0 +1,70 @@
+{
+  "repo": "caleee/dsh-plugins",
+  "repoUrl": "https://github.com/caleee/dsh-plugins",
+  "defaultBranch": "main",
+  "pluginsDir": "packages",
+  "changelog": "CHANGELOG.md",
+  "marketIndex": "market/index.json",
+  "gitUrl": "https://github.com/caleee/dsh-plugins.git",
+  "tagFormat": "{name}@{version}",
+  "changelogHeadingFormat": "{name}@{version}",
+  "legacyTags": {
+    "@caleee/dsh-pipeline": {
+      "0.2.0": "v0.2.0"
+    }
+  },
+  "legacyChangelogHeadings": {
+    "@caleee/dsh-pipeline": {
+      "0.2.0": "0.2.0"
+    }
+  },
+  "releaseCommitMessage": "chore(release): 发布 {name}@{version}",
+  "marketCommitMessage": "chore(market): 发布 {name}@{version}",
+  "tagMessage": "{tag} — 发布 {name} {version}",
+  "market": {
+    "title": {
+      "en": "caleee DSH plugins",
+      "zh": "caleee DSH 插件"
+    },
+    "description": {
+      "en": "Plugins for DeepSeek Harness maintained by caleee.",
+      "zh": "caleee 维护的 DeepSeek Harness 插件。"
+    },
+    "metadata": {
+      "categories": {
+        "workflow": {
+          "title": {
+            "en": "Workflow",
+            "zh": "工作流"
+          }
+        }
+      },
+      "labels": {
+        "pipeline": {
+          "title": {
+            "en": "Pipeline",
+            "zh": "流水线"
+          }
+        }
+      }
+    },
+    "defaultCategory": "workflow",
+    "plugins": {
+      "@caleee/dsh-pipeline": {
+        "category": "workflow",
+        "labels": [
+          "pipeline"
+        ]
+      }
+    }
+  },
+  "llm": {
+    "apiBaseEnv": "RELEASE_LLM_API_BASE",
+    "apiKeyEnv": "RELEASE_LLM_API_KEY",
+    "modelEnv": "RELEASE_LLM_MODEL",
+    "defaultApiBase": "http://127.0.0.1:3425/v1",
+    "defaultModel": "opencode-go/deepseek-v4.1-flash",
+    "timeoutMs": 60000,
+    "maxTokens": 1800
+  }
+}

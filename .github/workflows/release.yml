@@ -1,0 +1,82 @@
+name: Release
+
+# Agent-LLM driven release (GitHub-only; no npm publish).
+#
+# Driven by the `dsh-plugin-release` skill / an agent:
+#   1. agent inspects commits and runs `node scripts/release.mjs plan --llm --json`
+#   2. reviews the LLM plan (version bump + CHANGELOG body)
+#   3. dispatches this workflow with plugin, bump/version and the approved notes
+#      (or `use_llm=true` when RELEASE_LLM_* repo vars/secrets are configured)
+# The reusable composite action lives in .github/actions/release/action.yml.
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: 'Plugin package name (e.g. @caleee/dsh-pipeline)'
+        required: true
+        default: '@caleee/dsh-pipeline'
+        type: string
+      bump:
+        description: 'SemVer bump when version is empty'
+        required: true
+        default: auto
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+      version:
+        description: 'Exact next version (optional; overrides bump)'
+        required: false
+        default: ''
+        type: string
+      notes:
+        description: 'Changelog body / release notes markdown from the agent-LLM plan or human (optional)'
+        required: false
+        default: ''
+        type: string
+      use_llm:
+        description: 'Let the workflow call the configured LLM endpoint (needs RELEASE_LLM_* vars/secrets)'
+        required: true
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+      dry_run:
+        description: 'Plan only; no git writes or Release'
+        required: true
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Optional LLM endpoint for `use_llm=true`. Prefer repo Variables for the
+      # base/model and a repo Secret for the API key; the script also falls back
+      # to deterministic commit-derived notes if the LLM is unavailable.
+      RELEASE_LLM_API_BASE: ${{ vars.RELEASE_LLM_API_BASE || secrets.RELEASE_LLM_API_BASE }}
+      RELEASE_LLM_MODEL: ${{ vars.RELEASE_LLM_MODEL || secrets.RELEASE_LLM_MODEL }}
+      RELEASE_LLM_API_KEY: ${{ secrets.RELEASE_LLM_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ github.token }}
+      - uses: ./.github/actions/release
+        with:
+          plugin: ${{ inputs.plugin }}
+          bump: ${{ inputs.bump }}
+          version: ${{ inputs.version }}
+          notes: ${{ inputs.notes }}
+          use_llm: ${{ inputs.use_llm }}
+          dry_run: ${{ inputs.dry_run }}
