@@ -462,4 +462,13 @@ test('toolGateDecision: idle and done pass everything; align/plan keep the plan-
   assert.equal(toolGateDecision(alignState, { tool: 'bash', alignAnswered: 1 }).code, 'PIPELINE_PLAN_ONLY')
   assert.equal(toolGateDecision(alignState, { tool: 'exit_plan_mode', alignAnswered: 1 }), null)
   assert.equal(toolGateDecision({ ...alignState, override: { reason: 'x' } }, { tool: 'write', path: '/repo/x' }), null)
+
+  // a project-declared 计划落点 (e.g. docs/plans/) is writable before planPath is bound
+  const customPlan = { stage: 'plan', cwd: '/repo' }
+  assert.equal(toolGateDecision(customPlan, { tool: 'write', path: '/repo/docs/plans/p.md', planDir: '/repo/docs/plans' }), null)
+  assert.equal(toolGateDecision(customPlan, { tool: 'edit', path: '/repo/docs/plans/sub/notes.md', planDir: '/repo/docs/plans' }), null)
+  assert.equal(toolGateDecision(customPlan, { tool: 'write', path: '/repo/src/a.js', planDir: '/repo/docs/plans' }).code, 'PIPELINE_PLAN_ONLY')
+  assert.equal(toolGateDecision({ stage: 'plan', cwd: '/repo', planPath: '/repo/docs/plans/sub/p.md' },
+    { tool: 'write', path: '/repo/docs/plans/other.md', planDir: '/repo/docs/plans' }), null)
+  assert.equal(toolGateDecision(customPlan, { tool: 'write', path: '/repo/.agents/plans/p.md', planDir: '/repo/docs/plans' }), null)
 })

@@ -579,7 +579,7 @@ function withinDir(child, parent) {
  * Returns null when allowed, or { code, reason } to deny.
  * `idle` (default) and `done` allow everything; align/plan restrict to read-only + plan-file writes.
  */
-export function toolGateDecision(state, { tool, path, alignAnswered } = {}) {
+export function toolGateDecision(state, { tool, path, alignAnswered, planDir } = {}) {
   if (!state || !tool) return null
   if (isInactiveStage(state.stage)) return null
   if (state.override) return null
@@ -594,11 +594,20 @@ export function toolGateDecision(state, { tool, path, alignAnswered } = {}) {
   }
   if (state.stage === 'align' || state.stage === 'plan') {
     if (WRITE_TOOLS.has(tool)) {
-      const planDir = state.planPath ? dirname(state.planPath) : join(state.cwd ?? process.cwd(), '.agents', 'plans')
-      if (path && (withinDir(String(path), planDir) || (state.planPath && resolve(String(path)) === resolve(state.planPath)))) return null
+      // Allowed plan directories: the project-declared 计划落点, the bound plan's directory and
+      // the minimal default (`.agents/plans` under the session cwd). Before planPath is bound the
+      // declared directory is what makes a custom 计划落点 usable at all.
+      const dirs = [
+        planDir ? resolve(String(planDir)) : null,
+        state.planPath ? dirname(state.planPath) : null,
+        join(state.cwd ?? process.cwd(), '.agents', 'plans'),
+      ].filter(Boolean)
+      const allowedDir = withinDir(String(path ?? ''), dirs[0]) ? dirs[0] : dirs.find((dir) => withinDir(String(path ?? ''), dir))
+      if (path && (allowedDir || (state.planPath && resolve(String(path)) === resolve(state.planPath)))) return null
+      const shownDir = planDir ? resolve(String(planDir)) : dirs[0]
       return {
         code: 'PIPELINE_PLAN_ONLY',
-        reason: `[pipeline] 当前在 ${state.stage} 阶段：只允许写计划文件（${planDir} 下）；禁止写/改其他文件。先完成计划并通过 plan-mode 审批，再 pipeline advance 进入 execute。`,
+        reason: `[pipeline] 当前在 ${state.stage} 阶段：只允许写计划文件（${shownDir} 下）；禁止写/改其他文件。先完成计划并通过 plan-mode 审批，再 pipeline advance 进入 execute。`,
       }
     }
     if (PLAN_STAGE_TOOLS.has(tool)) return null

@@ -283,6 +283,19 @@ test('new turn in align re-closes the gate until a fresh answer', async () => {
   assert.equal(await h.preExecute({ name: 'bash', arguments: {}, agent }).then((d) => d?.info?.code), 'PIPELINE_ALIGN_GATE')
 })
 
+test('project-declared custom 计划落点 is writable before planPath is bound', async () => {
+  const cwd = makeProject()
+  writeFileSync(join(cwd, 'AGENTS.md'), readFileSync(join(cwd, 'AGENTS.md'), 'utf8')
+    .replace('`.agents/plans/`，索引 `.agents/plans/index.md`', '`docs/plans/`，索引 `docs/plans/index.md`'))
+  mkdirSync(join(cwd, 'docs', 'plans'), { recursive: true })
+  const { h, agent } = await triggeredHarness(cwd, { sessionId: 's-customplan' })
+  // align gate still wins before any real answer
+  assert.equal((await h.preExecute({ name: 'write', arguments: { path: join(cwd, 'docs', 'plans', 'p.md') }, agent })).info.code, 'PIPELINE_ALIGN_GATE')
+  await h.toolResult({ name: 'ask_user_question', agent }, { isError: false, value: { answers: [{ selected: ['确认'] }] } })
+  assert.equal(await h.preExecute({ name: 'write', arguments: { path: join(cwd, 'docs', 'plans', 'p.md') }, agent }), null)
+  assert.equal((await h.preExecute({ name: 'write', arguments: { path: join(cwd, 'other.md') }, agent })).info.code, 'PIPELINE_PLAN_ONLY')
+})
+
 test('inbox/claimed pre-triggers before the first prompt assembly; canonical value payload opens the align gate', async () => {
   const cwd = makeProject()
   const h = await createHarness()

@@ -1117,7 +1117,8 @@ export function apply(ctx, rawConfig = {}) {
         const st = loadState(session.id, session.header?.cwd)
         if (st.override) return next()
         const alignAnswered = st.stage === 'align' ? alignAnsweredFor(session, st) : 0
-        const decision = toolGateDecision(st, { tool: exec.name, path: argPath(exec.arguments), alignAnswered })
+        const project = readProject(st.cwd)
+        const decision = toolGateDecision(st, { tool: exec.name, path: argPath(exec.arguments), alignAnswered, planDir: project.planDir })
         if (!decision) return next()
         return {
           kind: 'deny',
