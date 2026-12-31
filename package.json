@@ -1,0 +1,15 @@
+{
+  "name": "dsh-plugins",
+  "version": "0.0.0",
+  "private": true,
+  "description": "DeepSeek Harness (DSH) plugins by caleee",
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "scripts": {
+    "test": "pnpm -r test",
+    "pack:check": "pnpm --filter @caleee/dsh-pipeline exec npm pack --dry-run"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
+  }
+}
