@@ -1,7 +1,8 @@
 /**
  * LLM-assisted release plan (agent/LLM-driven changelog + bump suggestion).
  * Uses an OpenAI-compatible /chat/completions endpoint:
- *   - env RELEASE_LLM_API_BASE / RELEASE_LLM_API_KEY / RELEASE_LLM_MODEL (names from release.config.json)
+ *   - fixed env names defined below in LLM_ENV: RELEASE_LLM_API_BASE / RELEASE_LLM_API_KEY / RELEASE_LLM_MODEL
+ *     (shared with .github/workflows/release.yml; release.config.json only holds default base/model)
  *   - local default: magpie gateway (http://127.0.0.1:3425/v1)
  * Never throws: callers fall back to the deterministic plan on { ok: false }.
  */

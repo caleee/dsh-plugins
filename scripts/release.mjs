@@ -20,10 +20,10 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
-  existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   addMarketVersion, bumpVersion, buildReleaseNotes, changelogHeadingFor, deterministicChangelogBody,
@@ -40,8 +40,12 @@ const USAGE = `用法:
   node scripts/release.mjs publish [--plugin <name>] [--plan <file>] [--bump ... | --version X.Y.Z] [--notes-file <file>] [--llm]
                                    [--dry-run] [--no-push] [--skip-release] [--force] [--keep-temp] [--date YYYY-MM-DD]
 
-环境变量（LLM）: RELEASE_LLM_API_BASE / RELEASE_LLM_API_KEY / RELEASE_LLM_MODEL（见 release.config.json）
-发布需要: 干净的 git 工作区、git push 权限、gh CLI（GH_TOKEN 或已登录）。不发 npm 包。`
+plan:  --json 打印计划 JSON；--out <file> 另外写入文件（可与 --json 同用）。--llm 与 --notes-file 互斥。
+publish: 总是输出 JSON；--plan 与 --llm / --notes-file 互斥（计划文件已含版本与文案，直接编辑 plan.changelogBody）。
+         发布前检查：干净工作区、在默认分支（CI Action 除外）、nextVersion > 当前版本且 > 市场最新、目标 tag 不存在。
+环境变量（LLM，固定接口）: RELEASE_LLM_API_BASE / RELEASE_LLM_API_KEY / RELEASE_LLM_MODEL
+  （默认端点/模型见 release.config.json 的 llm.defaultApiBase/defaultModel；Action 中用 Variables 配 BASE/MODEL、Secrets 配 KEY）
+发布需要: git push 权限、gh CLI（GH_TOKEN 或已登录）。不发 npm 包；临时 tarball/notes 目录默认清理（--keep-temp 保留）。`
 
 function log(message) { console.error(`[release] ${message}`) }
 
@@ -158,11 +162,32 @@ function marketHelpers(config, plugin) {
 function loadMarketIndex(config) {
   const path = join(ROOT, config.marketIndex)
   if (!existsSync(path)) return emptyMarketIndex(config)
-  return JSON.parse(readFileSync(path, 'utf8'))
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'))
+  } catch (error) {
+    throw new Error(`无法读取或解析 ${config.marketIndex}：${String(error?.message || error)}`)
+  }
 }
 
 function baseTagFor(config, name, version) {
   for (const tag of tagCandidates(config, name, version)) {
+    if (gitOut(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])) return tag
+  }
+  // Package version may already be bumped ahead of the last release: fall back to the newest
+  // canonical tag for this plugin, then the newest configured legacy tag.
+  const prefix = `${name}@`
+  const canonical = gitOut(['tag', '--list', `${prefix}*`]).split(/\r?\n/).filter(Boolean)
+    .map((tag) => ({ tag, version: tag.slice(prefix.length) }))
+    .filter(({ version: v }) => SEMVER.test(v))
+    .sort((a, b) => compareSemver(b.version, a.version))
+  for (const { tag } of canonical) {
+    if (gitOut(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])) return tag
+  }
+  const legacy = Object.entries(config.legacyTags?.[name] || {})
+    .map(([v, tag]) => ({ tag, version: v }))
+    .filter(({ version: v }) => SEMVER.test(v))
+    .sort((a, b) => compareSemver(b.version, a.version))
+  for (const { tag } of legacy) {
     if (gitOut(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])) return tag
   }
   return null
@@ -286,10 +311,11 @@ function loadPlanFile(file, plugin) {
 async function cmdPublish(opts, config) {
   const plugins = listPlugins(ROOT, config)
   const plugin = pickPlugin(plugins, opts.plugin)
+  if (opts.plan && opts.llm) throw new Error('--plan 与 --llm 不能同时使用：计划文件已含版本与文案，不再调用 LLM')
+  if (opts.plan && opts.notesFile) throw new Error('--plan 与 --notes-file 不能同时使用：请直接修改计划文件的 changelogBody（二选一）')
   let plan
   if (opts.plan) {
     plan = loadPlanFile(opts.plan, plugin)
-    if (opts.notesFile) plan.changelogBody = readTextInput(opts.notesFile, ' --notes-file 文件').trim()
   } else {
     plan = await makePlan(opts, config, plugin)
   }
@@ -302,6 +328,10 @@ async function cmdPublish(opts, config) {
     return { ok: true, dryRun: true, plan }
   }
 
+  const branch = gitOut(['rev-parse', '--abbrev-ref', 'HEAD'])
+  if (branch !== config.defaultBranch && !process.env.GITHUB_ACTIONS) {
+    throw new Error(`发布必须在默认分支 ${config.defaultBranch}（当前 ${branch || 'detached'}）；请切换分支或通过 GitHub Action 发布`)
+  }
   const status = gitOut(['status', '--porcelain'])
   if (status.trim() !== '') throw new Error(`工作区不干净，请先提交或清理后再发布：\n${status}`)
   const releaseDate = opts.date || new Date().toISOString().slice(0, 10)

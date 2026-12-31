@@ -52,7 +52,7 @@ gh run watch --repo caleee/dsh-plugins --exit-status
 ```
 
 - `bump` 未传时默认 `auto`；传了 `version` 则以 `version` 为准（`bump` 仅作 `auto` 的回退）。
-- 可选 `-f use_llm=true`：让 Action 自己调用 LLM 生成计划（需在仓库 Variables/Secrets 配置 `RELEASE_LLM_API_BASE`、`RELEASE_LLM_MODEL`、`RELEASE_LLM_API_KEY`；未配置/失败会回退确定性计划）。
+- 可选 `-f use_llm=true`：让 Action 自己调用 LLM 生成计划（需在仓库 Variables/Secrets 配置 `RELEASE_LLM_API_BASE`、`RELEASE_LLM_MODEL`、`RELEASE_LLM_API_KEY`；**与 `notes` 互斥**，同时给出会被 Action 在预检前拒绝；未配置/失败会回退确定性计划）。
 - 可选 `-f dry_run=true`：只输出计划，不提交/不推送/不建 Release。
 - Action 会：`pnpm test` → `pnpm pack:check` → `pnpm release:check` → 调 `scripts/release.mjs publish`（bump、CHANGELOG、commit、tag、市场索引、push main+tag、tarball、GitHub Release、严格校验）。
 

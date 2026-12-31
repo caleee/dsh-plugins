@@ -51,7 +51,12 @@ export function normalizeVersion(value) {
 }
 
 export function loadConfig(root) {
-  const raw = JSON.parse(readFileSync(join(root, 'release.config.json'), 'utf8'))
+  let raw
+  try {
+    raw = JSON.parse(readFileSync(join(root, 'release.config.json'), 'utf8'))
+  } catch (error) {
+    throw new Error(`无法读取或解析 release.config.json：${String(error?.message || error)}`)
+  }
   return {
     repo: raw.repo,
     repoUrl: raw.repoUrl || `https://github.com/${raw.repo}`,

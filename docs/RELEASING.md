@@ -7,10 +7,10 @@
 ## 1. 版本控制模型
 
 - **语义化版本（SemVer 2.0.0）**：`MAJOR.MINOR.PATCH`；`0.x` 阶段：`BREAKING`/`feat` → minor，其余 → patch；`1.0.0+`：`BREAKING` → major、`feat` → minor、其余 → patch。预发布用 `-rc.N` 等后缀。
-- **单包单一真源**：每个插件自己的 `packages/<name>/package.json` 的 `version`。`CHANGELOG.md`、Git tag、GitHub Release、`market/index.json` 均引用它，由 `pnpm release:check` 校验一致。
+- **单包单一真源**：每个插件自己的 `packages/<dir>/package.json` 的 `version`（`<dir>` 是插件目录名，如 `dsh-pipeline`；`<package>` 是 scoped 包名，如 `@caleee/dsh-pipeline`；`<profile>` 是 DSH profile）。`CHANGELOG.md`、Git tag、GitHub Release、`market/index.json` 均引用它，由 `pnpm release:check` 校验一致。
 - **兼容性范围不是版本号**：`engines.dsh` 声明可运行的 DSH 版本范围（当前 `>=0.4.0-rc.2 <0.5.0`），`peerDependencies` 的 `@deepseek-ai/dsh-tools` 保持同范围；`engines.node` 与 DSH 对齐。**不写 `workspace:`**。
-- **Tag 约定（多插件）**：`<package-name>@<version>`（例如 `@caleee/dsh-pipeline@0.2.1`）。历史 `v0.2.0` 保留为 legacy，通过 `release.config.json` 的 `legacyTags` 映射；新版本一律用 canonical tag。
-- **CHANGELOG 标题**：新版本用 `## [<package-name>@<version>] - YYYY-MM-DD`；历史 0.2.0 的 `## [0.2.0]` 通过 `legacyChangelogHeadings` 兼容。`Unreleased` 中手写的内容会在发布时优先被搬入新版本。
+- **Tag 约定（多插件）**：`<package>@<version>`（例如 `@caleee/dsh-pipeline@0.2.1`）；annotated tag 的 message 模板在 `release.config.json#tagMessage`（默认 `{tag} — 发布 {name} {version}`，支持 `{tag}`/`{name}`/`{version}`）。历史 `v0.2.0` 保留为 legacy，通过 `release.config.json` 的 `legacyTags` 映射；新版本一律用 canonical tag。
+- **CHANGELOG 标题**：新版本用 `## [<package>@<version>] - YYYY-MM-DD`；历史 0.2.0 的 `## [0.2.0]` 通过 `legacyChangelogHeadings` 兼容。`Unreleased` 中手写的内容会在发布时优先被搬入新版本。
 - **市场索引**：`market/index.json`（format 1，Git source）。每个插件的显示元数据（title/description/icon/author/homepage/repository）自动从包内 `locale`、`icon`、`package.json` 生成/刷新；`versions[]` 按 SemVer 降序，`source.commit` 固定为该版本的 release commit（tag 指向它），`engines.dsh` 与包一致。**不发 npm**（`source.type` 只允许 `git`）。发布提交 subject 经 `formatCommitMessage` 校验：单行、含中文、≤72 字符（推荐 ≤50）；模板在 `release.config.json` 的 `releaseCommitMessage`/`marketCommitMessage`，默认 `chore(release): 发布 {version}` / `chore(market): 发布 {version}`。
 - **GitHub Release**：每个 tag 一个 Release；notes 来自脚本生成的 Release notes（安装段 + 对应 CHANGELOG 正文）；附件是 `npm pack` 的 tarball（仅归档/离线安装用，不是 npm 发布）。
 - **不自动改版本号**：版本级别/版本号由 LLM 计划 + agent（或用户）决定；脚本只执行已确认的计划并强制一致性。
@@ -19,7 +19,7 @@
 
 | 组件 | 作用 |
 |---|---|
-| [`release.config.json`](../release.config.json) | 仓库/分支、插件目录、CHANGELOG、市场索引、tag/CHANGELOG 格式、legacy 映射、市场默认元数据/分类、LLM 端点/环境变量名、提交/Release 文案模板 |
+| [`release.config.json`](../release.config.json) | 仓库/分支、插件目录、CHANGELOG、市场索引、tag/CHANGELOG 格式、legacy 映射、市场默认元数据/分类、LLM 默认端点/模型/超时（环境变量名固定见 `scripts/release/llm.mjs` 的 `LLM_ENV`）、提交/Release 文案模板 |
 | [`scripts/release.mjs`](../scripts/release.mjs) | `plan`（LLM 或确定性生成版本/CHANGELOG 计划）与 `publish`（执行完整发布）CLI |
 | [`scripts/release/lib.mjs`](../scripts/release/lib.mjs) + `lib.test.mjs` | 纯函数（SemVer、CHANGELOG、市场索引、提交解析、Release notes）与单测 |
 | [`scripts/release/llm.mjs`](../scripts/release/llm.mjs) | OpenAI 兼容 `/chat/completions` 调用（默认本机 magpie 网关）；严格 JSON 输出；失败回退 |
@@ -41,7 +41,8 @@
    - 输出 `bump`、`nextVersion`、`tag`、`changelogBody`、`llm`（模型/理由/失败回退信息）。
    - 指定版本/力度：`--version X.Y.Z` 或 `--bump patch|minor|major`；`--no-llm` 可跳过 LLM。
    - LLM 调用：默认 `http://127.0.0.1:3425/v1` + `opencode-go/deepseek-v4.1-flash`（magpie 网关）；固定环境变量接口 `RELEASE_LLM_API_BASE` / `RELEASE_LLM_API_KEY` / `RELEASE_LLM_MODEL`（CLI 与 Action 共用，不再各自定义变量名；默认值在 `release.config.json` 的 `llm.defaultApiBase/defaultModel`）。**任何失败（网络/HTTP/坏 JSON/异常）都回退确定性计划并写入 `llm.error`**，不会自动瞎编，也不会抛出未捕获异常。
-   - `--llm` 与 `--notes-file` 互斥（同时给出会报错）；`--json` 仅用于 `plan`（`publish` 始终输出 JSON 结果）；`publish` 支持 `--dry-run`/`--keep-temp`（保留 tarball/notes 临时目录，默认自动清理）。
+   - `plan`：`--llm` 与 `--notes-file` 互斥；`--json` 打印计划 JSON，`--out <file>` 另外写入文件（可同用）；`publish` 始终输出 JSON，`--json` 仅用于 `plan`。
+   - `publish`：`--plan <file>` 与 `--llm`/`--notes-file` 互斥（计划文件已含版本与文案，直接改 `plan.changelogBody`）；`--dry-run`/`--keep-temp`（保留 tarball/notes 临时目录，默认自动清理）；`--no-push`/`--skip-release` 仅用于调试。
 3. **agent 审核**：对照 `git log <baseTag>..HEAD -- <plugin.dir>` 核对 `changelogBody`（只写真实变更、不编造；必要时手改 plan JSON 的 `changelogBody`）。确认版本级别/`nextVersion`。
 4. **发布（推荐 GitHub Action）**：
    ```sh
@@ -51,11 +52,11 @@
      -f notes="$(jq -r .changelogBody /tmp/release-plan.json)"
    gh run watch --repo caleee/dsh-plugins --exit-status
    ```
-   - Workflow 输入：`plugin`（必填）、`bump`（`auto|patch|minor|major`，`version` 为空时用）、`version`（可选，覆盖 bump）、`notes`（agent-LLM 审核后的 changelog/notes 正文）、`use_llm`（true 时由 Action 自身调 LLM，需配置 `RELEASE_LLM_*` Variables/Secrets；失败回退确定性）、`dry_run`。
+   - Workflow 输入：`plugin`（必填）、`bump`（`auto|patch|minor|major`，`version` 为空时用）、`version`（可选，覆盖 bump）、`notes`（agent-LLM 审核后的 changelog/notes 正文）、`use_llm`（true 时由 Action 自身调 LLM，需配置 `RELEASE_LLM_*`；失败回退确定性）、`dry_run`。**`use_llm=true` 与 `notes` 非空互斥**（Action 在 pre-check 前显式报错，不会留下半完成状态）。
    - 也可本机执行：`node scripts/release.mjs publish --plugin @caleee/dsh-pipeline --plan /tmp/release-plan.json`（或 `--version --notes-file`；`--dry-run` 仅预览）。
 5. **发布脚本执行顺序**：
-   1. `packages/<p>/package.json` version → next；`CHANGELOG.md` 插入新版本章节（Unreleased 手写内容优先）；
-   2. commit A（精确 pathspec：包清单 + CHANGELOG，subject `chore(release): 发布 <version>`，body 含插件名/版本）→ annotated tag `<name>@<version>`；
+   1. `packages/<dir>/package.json` version → next；`CHANGELOG.md` 插入新版本章节（Unreleased 手写内容优先）；
+   2. commit A（精确 pathspec：包清单 + CHANGELOG，subject `chore(release): 发布 <version>`，body 含插件名/版本）→ annotated tag `<package>@<version>`；
    3. 更新 `market/index.json`（自动生成/刷新插件条目与 icon，追加版本，`source.commit=A`）→ commit B（`chore(market): 发布 <version>`）；
    4. `npm pack` tarball + SHA256、生成 Release notes；
    5. `git push origin HEAD:main` + `git push origin <tag>`；
@@ -63,12 +64,12 @@
    7. `node scripts/release-check.mjs --strict` 最终校验。
 6. **校验与汇报**：`pnpm release:check --strict`、`gh release view <tag>`、`git ls-remote origin refs/tags/<tag>`、`market/index.json` 最新版本；向用户报告版本/tag/Release URL/tarball SHA256/commit。
 7. **消费**：
-   - 安装 pin tag：`dsh plugin --profile <p> add "github:caleee/dsh-plugins#<tag>&path:/packages/<pkg>"`（或 pin 40 位 commit）。
+   - 安装 pin tag：`dsh plugin --profile <profile> add "github:caleee/dsh-plugins#<tag>&path:/packages/<dir>"`（或 pin 40 位 commit）。
    - 市场索引：DSH 插件市场启用 Custom plugin indexes 后添加 `git+https://github.com/caleee/dsh-plugins.git?path=market%2Findex.json&ref=main`。
 
 ### Action 的可选 LLM 配置（GitHub 仓库 Settings）
 
-若希望 Action 自身（`use_llm=true`）调用 LLM：在仓库 **Variables** 配置 `RELEASE_LLM_API_BASE`、`RELEASE_LLM_MODEL`（OpenAI 兼容网关地址/模型），在 **Secrets** 配置 `RELEASE_LLM_API_KEY`（**key 只能放 Secrets**，走 Variables 不会生效；本地网关可不设 key）。这些变量名是固定接口，与 `scripts/release/llm.mjs` 的 `LLM_ENV` 一致，不要改一处。**默认推荐 agent 本地用 magpie 网关生成/审核计划后把 `notes` 传给 Action**；无 LLM 配置或调用失败时 `use_llm=true` 会自动回退确定性提交摘要，`llm.error` 记录在日志里。
+若希望 Action 自身（`use_llm=true`）调用 LLM：在仓库 **Variables** 配置 `RELEASE_LLM_API_BASE`、`RELEASE_LLM_MODEL`（OpenAI 兼容网关地址/模型），在 **Secrets** 配置 `RELEASE_LLM_API_KEY`（**key 只能放 Secrets**，走 Variables 不会生效；本地网关可不设 key）。环境变量名是**固定接口**，唯一定义在 `scripts/release/llm.mjs` 的 `LLM_ENV`（CLI/Action 共用）；`release.config.json` 只提供默认 API base/模型/超时，不是变量名的真源。**默认推荐 agent 本地用 magpie 网关生成/审核计划后把 `notes` 传给 Action**（此时不要设 `use_llm=true`）；无 LLM 配置或调用失败时 `use_llm=true` 会自动回退确定性提交摘要，`llm.error` 记录在日志里。
 
 ## 4. 多插件规则（以后新插件照做）
 
@@ -94,13 +95,13 @@
 ## 6. 失败恢复与回滚
 
 - 发布前（plan/审核/`dry-run`/pre-release checks）失败：无任何提交，修正后重跑。
-- 发布脚本 `publish` 在写入前校验：工作区干净、`nextVersion > 当前版本` 且 `> 市场最新`、目标 tag 不存在、`engines.dsh` 存在；CLI 参数/IO/计划 JSON 错误统一以 `[release] ERROR:` 退出；tarball/notes 临时目录默认自动清理（`--keep-temp` 保留）。
+- 发布脚本 `publish` 在写入前校验：工作区干净、在默认分支（非 GitHub Actions 环境）、`nextVersion > 当前版本` 且 `> 市场最新`、目标 tag 不存在、`engines.dsh` 存在；CLI 参数/IO/计划 JSON 错误统一以 `[release] ERROR:` 退出；tarball/notes 临时目录默认自动清理（`--keep-temp` 保留）。
 - **已提交/打 tag 但 push 或 Release 失败**：查看 Actions 日志/本地输出；
   - tag 已在本地但未推：`git push origin <tag>`；
   - commit 已推但 Release 未建：`gh release create <tag> --repo caleee/dsh-plugins --title <tag> --notes-file <notes> [<tarball>]`；
   - 市场索引未推：`git push origin main`；若脚本在 commit A 后中断，可手工按 `release-check` 提示补 `market/index.json`（但不要移动 tag/改 source.commit）。
 - **绝不** `npm publish`、不重打/移动已发布 tag、不改已发布版本的 `source.commit`、不手改已发布 CHANGELOG 历史（可新增修订说明）。
-- **回滚**：安装旧 tag/commit：`dsh plugin --profile <p> remove @caleee/<name>` → `add "github:caleee/dsh-plugins#<old-tag>&path:/packages/<name>"` → 重启宿主；市场历史版本保留在 `versions[]`，客户端可安装任一精确版本（当前市场的版本选择以客户端为准）。
+- **回滚**：安装旧 tag/commit：`dsh plugin --profile <profile> remove <package>` → `add "github:caleee/dsh-plugins#<old-tag>&path:/packages/<dir>"` → 重启宿主；市场历史版本保留在 `versions[]`，客户端可安装任一精确版本（当前市场的版本选择以客户端为准）。
 - 历史：v0.2.0 是首次发布（tag `v0.2.0`、Release v0.2.0）；从 v0.2.1 起使用 canonical tag `<name>@<version>` 与 `## [<name>@<version>]` CHANGELOG 标题。
 
 ## 7. 当前状态（2026-12-31）

@@ -40,6 +40,17 @@ runs:
         cache: pnpm
     - shell: bash
       run: pnpm install --frozen-lockfile
+    - name: Validate inputs
+      shell: bash
+      env:
+        INPUT_USE_LLM: ${{ inputs.use_llm }}
+        INPUT_NOTES: ${{ inputs.notes }}
+      run: |
+        set -euo pipefail
+        if [ "$INPUT_USE_LLM" = "true" ] && [ -n "$INPUT_NOTES" ]; then
+          echo "::error::use_llm=true 与 notes 不能同时提供：notes 已提供变更文案时无需 LLM，请二选一。"
+          exit 1
+        fi
     - name: Pre-release checks
       shell: bash
       run: |

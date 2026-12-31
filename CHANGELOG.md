@@ -15,6 +15,7 @@
 
 - `--llm` 与 `--notes-file` 同时传入时显式报错（不再静默跳过 LLM）；LLM 调用全程捕获异常并清洗 prompt 中的提交文本（防提示注入/换行破坏）；发布前强制 `nextVersion > 当前包版本` 且 `> 市场最新`，拒绝回退/重发；输入/计划 JSON 错误统一友好提示。
 - `isDocsOnlyFile` 区分运行时 `skill/`、`protocol/` 与真正文档；`release-check` 对未发布新插件/新版本在非 strict 模式仅 warning（strict 报错）。
+- 质量环第二轮：`release.config.json`/`release-check.mjs` 读取与解析错误统一为友好错误并走 FAIL 摘要；`publish --plan` 与 `--llm`/`--notes-file` 显式互斥；Action 在预检前拒绝 `use_llm=true` + `notes` 组合；`plan` 的基线 tag 在当前版本未发布时回退到该插件最新 canonical/legacy tag；本机发布要求默认分支；LLM 环境变量名唯一真源改为 `llm.mjs` 的 `LLM_ENV`（文档同步）；清理未用 import；补充 `--plan` 归属/缺 `engines.dsh` 等测试回归。
 
 ## [@caleee/dsh-pipeline@0.2.1] - 2026-12-31
 

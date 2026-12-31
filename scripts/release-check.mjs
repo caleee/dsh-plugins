@@ -57,7 +57,21 @@ function readJson(path, label, { optional = false } = {}) {
   }
 }
 
-const config = loadConfig(ROOT)
+let config
+try {
+  config = loadConfig(ROOT)
+} catch (error) {
+  err(String(error?.message || error))
+}
+if (!config) {
+  if (jsonOut) console.log(JSON.stringify({ ok: false, strict, plugins: [], errors, warnings }, null, 2))
+  else {
+    console.log(`release-check${strict ? ' (strict)' : ''}: 配置错误`)
+    for (const message of errors) console.log(`  ERROR ${message}`)
+    console.log(`  FAIL（${errors.length} 个错误）`)
+  }
+  process.exit(1)
+}
 const changelog = (() => { try { return readFileSync(join(ROOT, config.changelog), 'utf8') } catch { err(`无法读取 ${config.changelog}`); return '' } })()
 const market = readJson(join(ROOT, config.marketIndex), config.marketIndex)
 const shallow = isShallow()

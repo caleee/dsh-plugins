@@ -315,3 +315,67 @@ test('release-check: canonical + legacy released repos pass strict; moved tag fa
   assert.equal(out.ok, false)
   assert.ok(out.errors.some((e) => /@caleee\/other.*缺少插件条目/.test(e)))
 })
+
+test('CLI guards round 2: --plan conflicts, wrong plugin plan, non-default branch, missing engines.dsh', (t) => {
+  const repo = makeRepo({ released: true })
+  t.after(repo.cleanup)
+  repo.commit('docs: 更新 README', { 'packages/demo/README.md': '# demo\n\nMore docs.\n' })
+  const headBefore = git(repo.root, 'rev-parse', 'HEAD')
+  const planPath = join(repo.root, 'plan.json')
+  writeFileSync(planPath, JSON.stringify({
+    plugin: { name: '@caleee/demo', dir: 'packages/demo', version: '0.1.0' },
+    currentVersion: '0.1.0', nextVersion: '0.1.1', bump: 'patch', tag: '@caleee/demo@0.1.1',
+    changelogBody: '- 更新 README', llm: { used: false },
+  }))
+
+  let r = repo.run(['publish', '--plugin', '@caleee/demo', '--plan', 'plan.json', '--llm'])
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /--plan 与 --llm 不能同时使用/)
+  r = repo.run(['publish', '--plugin', '@caleee/demo', '--plan', 'plan.json', '--notes-file', 'notes.md'])
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /--plan 与 --notes-file 不能同时使用/)
+
+  const wrongPath = join(repo.root, 'wrong-plan.json')
+  writeFileSync(wrongPath, JSON.stringify({ ...JSON.parse(readFileSync(planPath, 'utf8')), plugin: { name: '@caleee/other', dir: 'packages/other', version: '0.1.0' } }))
+  r = repo.run(['publish', '--plugin', '@caleee/demo', '--plan', 'wrong-plan.json'])
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /不属于插件/)
+
+  // local publish on a non-default branch must be rejected before any write
+  git(repo.root, 'checkout', '-q', '-b', 'feature')
+  r = repo.run(['publish', '--plugin', '@caleee/demo', '--version', '0.1.1', '--no-push', '--skip-release'])
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /必须在默认分支 main/)
+  assert.equal(git(repo.root, 'rev-parse', 'HEAD'), headBefore)
+  git(repo.root, 'checkout', '-q', 'main')
+
+  // missing engines.dsh fails early in plan
+  const pkgPath = join(repo.root, 'packages/demo/package.json')
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  delete pkg.engines
+  writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
+  git(repo.root, 'add', '--', 'packages/demo/package.json')
+  git(repo.root, 'commit', '-q', '-m', 'chore: 移除 engines 测试')
+  r = repo.run(['plan', '--plugin', '@caleee/demo', '--no-llm', '--json'])
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /缺少 engines\.dsh/)
+})
+
+test('CLI plan falls back to the latest plugin tag when package version is bumped ahead of release', (t) => {
+  const repo = makeRepo({ released: true })
+  t.after(repo.cleanup)
+  const pkgPath = join(repo.root, 'packages/demo/package.json')
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  pkg.version = '0.2.0'
+  writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
+  git(repo.root, 'add', '--', 'packages/demo/package.json')
+  git(repo.root, 'commit', '-q', '-m', 'chore: 预置下一版本号')
+  repo.commit('docs: 更新 README', { 'packages/demo/README.md': '# demo\n\nMore docs.\n' })
+  const r = repo.run(['plan', '--plugin', '@caleee/demo', '--no-llm', '--json'])
+  assert.equal(r.status, 0, r.stderr)
+  const plan = parseJsonOutput(r)
+  assert.equal(plan.currentVersion, '0.2.0')
+  assert.equal(plan.baseTag, '@caleee/demo@0.1.0')
+  assert.equal(plan.nextVersion, '0.2.1')
+  assert.ok(plan.changedFiles.includes('packages/demo/README.md'))
+})
