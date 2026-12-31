@@ -94,11 +94,25 @@ export function listPlugins(root, config) {
       name: pkg.name,
       version: pkg.version,
       pkg,
+      private: pkg.private === true,
       absDir,
       dir: `${config.pluginsDir}/${entry.name}`,
     })
   }
   return plugins
+}
+
+/**
+ * Plugin distribution class. `private: true` means self-use: it still gets
+ * SemVer/CHANGELOG/tag/GitHub Release validation, but never enters the market index.
+ */
+export function pluginType(plugin) {
+  const isPrivate = typeof plugin?.private === 'boolean' ? plugin.private : plugin?.pkg?.private === true
+  return isPrivate ? 'private' : 'market'
+}
+
+export function isPrivatePlugin(plugin) {
+  return pluginType(plugin) === 'private'
 }
 
 export function pickPlugin(plugins, wanted) {
@@ -127,6 +141,39 @@ export function tagCandidates(config, name, version) {
   const legacy = legacyTagFor(config, name, version)
   if (legacy && !list.includes(legacy)) list.push(legacy)
   return list
+}
+
+/**
+ * Existing release tags for a plugin, newest SemVer first. Canonical tags are parsed
+ * through config.tagFormat; configured legacy tags are included only when present.
+ */
+export function releasedVersionsFromTags(config, name, tagList = []) {
+  const tags = new Set((Array.isArray(tagList) ? tagList : String(tagList ?? '').split(/\r?\n/))
+    .map((tag) => String(tag).trim()).filter(Boolean))
+  const found = new Map()
+  const format = config.tagFormat || '{name}@{version}'
+  const marker = '{version}'
+  const at = format.indexOf(marker)
+  if (at !== -1) {
+    const prefix = format.slice(0, at).replaceAll('{name}', name)
+    const suffix = format.slice(at + marker.length).replaceAll('{name}', name)
+    for (const tag of tags) {
+      if (!tag.startsWith(prefix) || (suffix && !tag.endsWith(suffix))) continue
+      const version = suffix ? tag.slice(prefix.length, tag.length - suffix.length) : tag.slice(prefix.length)
+      if (SEMVER.test(version) && !found.has(version)) found.set(version, tag)
+    }
+  }
+  for (const [version, tag] of Object.entries(config.legacyTags?.[name] || {})) {
+    if (tags.has(tag) && SEMVER.test(version) && !found.has(version)) found.set(version, tag)
+  }
+  return [...found.entries()]
+    .map(([version, tag]) => ({ version, tag }))
+    .sort((a, b) => compareSemver(b.version, a.version))
+}
+
+/** Highest released version of a plugin according to existing tags, or null. */
+export function latestReleasedVersion(config, name, tagList = []) {
+  return releasedVersionsFromTags(config, name, tagList)[0]?.version ?? null
 }
 
 export function changelogHeadingFor(config, name, version) {
@@ -401,15 +448,15 @@ export function deterministicChangelogBody(commits) {
   return formatChangelogParts(groups)
 }
 
-/** Validate that a planned release version is a SemVer strictly above the current version and market latest. */
-export function validateNextVersion({ currentVersion, nextVersion, marketLatest = null }) {
+/** Validate that a planned release version is a SemVer strictly above the current version and latest release. */
+export function validateNextVersion({ currentVersion, nextVersion, marketLatest = null, latestLabel = '市场最新版本' }) {
   const next = normalizeVersion(nextVersion)
   if (!SEMVER.test(next)) throw new Error(`目标版本不是合法 SemVer：${String(nextVersion)}`)
   if (compareSemver(next, currentVersion) <= 0) {
     throw new Error(`目标版本 ${next} 必须大于当前包版本 ${currentVersion}`)
   }
   if (marketLatest && compareSemver(next, marketLatest) <= 0) {
-    throw new Error(`目标版本 ${next} 必须大于市场最新版本 ${marketLatest}（不允许回退/重发已发布版本）`)
+    throw new Error(`目标版本 ${next} 必须大于${latestLabel} ${marketLatest}（不允许回退/重发已发布版本）`)
   }
   return next
 }
@@ -437,6 +484,7 @@ export function formatCommitMessage(template, vars = {}, { maxSubject = 72 } = {
 export function buildReleaseNotes({ config, plugin, version, tag, commit, body, marketIndexPath }) {
   const installTag = `github:${config.repo}#${tag}&path:/${plugin.dir}`
   const installSha = `github:${config.repo}#${commit}&path:/${plugin.dir}`
+  const selfUse = isPrivatePlugin(plugin)
   return [
     `# ${plugin.name} ${version}`,
     '',
@@ -448,7 +496,9 @@ export function buildReleaseNotes({ config, plugin, version, tag, commit, body, 
     `# 或固定 commit（始终可用）：${installSha}`,
     '```',
     '',
-    `- 市场索引：\`git+${config.repoUrl}.git?path=${encodeURIComponent(marketIndexPath)}&ref=${config.defaultBranch}\``,
+    ...(selfUse
+      ? ['- 类型：自用型插件（`private: true`，**不进入插件市场索引**，插件市场查不到）']
+      : [`- 市场索引：\`git+${config.repoUrl}.git?path=${encodeURIComponent(marketIndexPath)}&ref=${config.defaultBranch}\``]),
     `- 变更记录（CHANGELOG）：\`${config.changelog}\``,
     '',
     '---',

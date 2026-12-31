@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       plugin:
-        description: 'Plugin package name (e.g. @caleee/dsh-pipeline)'
+        description: 'Plugin package name (market or self-use; e.g. @caleee/dsh-pipeline, @caleee/dsh-brain-capture)'
         required: true
         default: '@caleee/dsh-pipeline'
         type: string

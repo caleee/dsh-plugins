@@ -26,6 +26,6 @@ jobs:
 
       - run: pnpm test
 
-      - run: pnpm --filter @caleee/dsh-pipeline exec npm pack --dry-run
+      - run: pnpm pack:check
 
       - run: pnpm release:check

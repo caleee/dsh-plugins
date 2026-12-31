@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url'
 import {
   addMarketVersion, bumpVersion, buildReleaseNotes, changelogHeadingCandidates, changelogHeadingFor,
   compareSemver, deterministicChangelogBody, emptyMarketIndex, ensureMarketPlugin, findChangelogSection,
-  formatChangelogParts, formatCommitMessage, isDocsOnlyFile, loadConfig, parseChangelog, parseCommitLog,
-  suggestedBump, tagCandidates, tagFor, upsertReleaseSection, validateNextVersion,
+  formatChangelogParts, formatCommitMessage, isDocsOnlyFile, latestReleasedVersion, loadConfig, parseChangelog,
+  parseCommitLog, pluginType, releasedVersionsFromTags, suggestedBump, tagCandidates, tagFor,
+  upsertReleaseSection, validateNextVersion,
 } from './lib.mjs'
 import { generatePlanWithLlm } from './llm.mjs'
 
@@ -128,6 +129,29 @@ test('validateNextVersion enforces SemVer, > current version and > market latest
   assert.throws(() => validateNextVersion({ currentVersion: '0.2.0', nextVersion: '0.2.1', marketLatest: '0.2.1' }), /必须大于市场最新版本/)
   assert.throws(() => validateNextVersion({ currentVersion: '0.2.0', nextVersion: '0.2.1', marketLatest: '0.3.0' }), /必须大于市场最新版本/)
   assert.throws(() => validateNextVersion({ currentVersion: '0.2.0', nextVersion: 'not-semver' }), /合法 SemVer/)
+  assert.throws(() => validateNextVersion({ currentVersion: '0.1.0', nextVersion: '0.1.1', marketLatest: '0.2.0', latestLabel: '最近已发布版本' }), /必须大于最近已发布版本 0\.2\.0/)
+})
+
+test('pluginType classifies private: true as self-use and everything else as market', () => {
+  assert.equal(pluginType({ pkg: {} }), 'market')
+  assert.equal(pluginType({ pkg: { private: false } }), 'market')
+  assert.equal(pluginType({ pkg: { private: true } }), 'private')
+  assert.equal(pluginType({ private: true, pkg: {} }), 'private')
+  assert.equal(pluginType(null), 'market')
+})
+
+test('releasedVersionsFromTags/latestReleasedVersion read canonical and legacy tags', () => {
+  const config = loadConfig(ROOT)
+  const tags = ['@caleee/dsh-pipeline@0.2.1', '@caleee/dsh-pipeline@0.2.2', '@caleee/dsh-pipeline@0.2.0', 'v0.2.0', '@caleee/other@1.0.0']
+  const released = releasedVersionsFromTags(config, '@caleee/dsh-pipeline', tags)
+  assert.deepEqual(released.map((item) => item.version), ['0.2.2', '0.2.1', '0.2.0'])
+  assert.equal(released[0].tag, '@caleee/dsh-pipeline@0.2.2')
+  assert.equal(released[2].tag, '@caleee/dsh-pipeline@0.2.0')
+  assert.equal(latestReleasedVersion(config, '@caleee/dsh-pipeline', tags), '0.2.2')
+  assert.deepEqual(releasedVersionsFromTags(config, '@caleee/dsh-pipeline', ['v0.2.0']), [{ version: '0.2.0', tag: 'v0.2.0' }])
+  assert.equal(latestReleasedVersion(config, '@caleee/dsh-pipeline', []), null)
+  assert.equal(latestReleasedVersion(config, '@caleee/unknown', tags), null)
+  assert.deepEqual(releasedVersionsFromTags(config, '@caleee/dsh-pipeline', tags.join('\n')).map((item) => item.version), ['0.2.2', '0.2.1', '0.2.0'])
 })
 
 test('formatCommitMessage keeps subjects short/single-line/Chinese and rejects overlong templates', () => {
@@ -162,6 +186,17 @@ test('buildReleaseNotes contains install tag/commit, market index and changelog 
   assert.match(notes, /market%2Findex\.json/)
   assert.match(notes, /- 修复 ACP/)
   assert.doesNotMatch(notes, /npm publish/)
+})
+
+test('buildReleaseNotes omits the market index for self-use plugins', () => {
+  const config = loadConfig(ROOT)
+  const plugin = { name: '@caleee/internal-demo', dir: 'packages/internal-demo', pkg: { private: true } }
+  const notes = buildReleaseNotes({ config, plugin, version: '0.1.0', tag: '@caleee/internal-demo@0.1.0', commit: 'b'.repeat(40), body: '- 初始化自用插件', marketIndexPath: 'market/index.json' })
+  assert.match(notes, /github:caleee\/dsh-plugins#@caleee\/internal-demo@0\.1\.0&path:\/packages\/internal-demo/)
+  assert.match(notes, /自用型插件/)
+  assert.doesNotMatch(notes, /market%2Findex\.json/)
+  assert.doesNotMatch(notes, /市场索引：/)
+  assert.match(notes, /- 初始化自用插件/)
 })
 
 test('parseChangelog recognizes scoped and legacy headings', () => {

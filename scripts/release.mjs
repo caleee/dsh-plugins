@@ -28,8 +28,8 @@ import { fileURLToPath } from 'node:url'
 import {
   addMarketVersion, bumpVersion, buildReleaseNotes, changelogHeadingFor, deterministicChangelogBody,
   emptyMarketIndex, ensureMarketPlugin, formatCommitMessage, loadConfig,
-  findChangelogSection, changelogHeadingCandidates, parseCommitLog, pickPlugin, listPlugins,
-  releaseTitle, suggestedBump, tagFor, tagCandidates, normalizeVersion, compareSemver, SEMVER,
+  findChangelogSection, changelogHeadingCandidates, latestReleasedVersion, parseCommitLog, pickPlugin, listPlugins,
+  pluginType, releasedVersionsFromTags, releaseTitle, suggestedBump, tagFor, tagCandidates, normalizeVersion, compareSemver, SEMVER,
   upsertReleaseSection, validateNextVersion,
 } from './release/lib.mjs'
 import { generatePlanWithLlm } from './release/llm.mjs'
@@ -44,6 +44,7 @@ plan:  --json 打印计划 JSON；--out <file> 另外写入文件（可与 --jso
 publish: 总是输出 JSON；--plan 与 --llm / --notes-file 互斥（计划文件已含版本与文案，直接编辑 plan.changelogBody）。
          可选：--force 在无相关变更时仍发布；--date YYYY-MM-DD 指定 CHANGELOG 日期；--title <title> 指定 Release 标题；--keep-temp 保留临时目录。
          发布前检查：干净工作区、在默认分支（CI Action 除外）、nextVersion > 当前版本且 > 市场最新、目标 tag 不存在。
+         插件类型：package.json 未设 private → 市场型（写 market/index.json）；private: true → 自用型（不进入市场，其余流程相同）。
 环境变量（LLM，固定接口）: RELEASE_LLM_API_BASE / RELEASE_LLM_API_KEY / RELEASE_LLM_MODEL
   （默认端点/模型见 release.config.json 的 llm.defaultApiBase/defaultModel；Action 中用 Variables 配 BASE/MODEL、Secrets 配 KEY）
 发布需要: git push 权限、gh CLI（GH_TOKEN 或已登录）。不发 npm 包；临时 tarball/notes 目录默认清理（--keep-temp 保留）。`
@@ -207,8 +208,12 @@ async function makePlan(opts, config, plugin) {
     throw new Error('--llm 与 --notes-file 不能同时使用：notes 已提供变更文案，无需再调用 LLM（二选一）')
   }
   const currentVersion = plugin.version
-  const marketBefore = loadMarketIndex(config)
-  const marketLatest = marketBefore.plugins?.find((entry) => entry?.name === plugin.name)?.versions?.[0]?.version ?? null
+  const isPrivate = pluginType(plugin) === 'private'
+  const marketBefore = isPrivate ? null : loadMarketIndex(config)
+  const marketLatest = isPrivate ? null : marketBefore.plugins?.find((entry) => entry?.name === plugin.name)?.versions?.[0]?.version ?? null
+  const releasedTags = releasedVersionsFromTags(config, plugin.name, gitOut(['tag', '--list']))
+  const latestRelease = releasedTags[0]?.version ?? null
+  const latestTag = releasedTags[0]?.tag ?? null
   const baseTag = baseTagFor(config, plugin.name, currentVersion)
   const commits = commitsSince(plugin, baseTag)
   const changedFiles = baseTag
@@ -256,17 +261,26 @@ async function makePlan(opts, config, plugin) {
   } else {
     nextVersion = bumpVersion(currentVersion, bump)
   }
-  // Enforce SemVer monotonicity against both the current package and the market index.
-  validateNextVersion({ currentVersion, nextVersion, marketLatest })
+  // Enforce SemVer monotonicity against both the current package and the last released
+  // version (market latest for market plugins; newest release tag for self-use plugins).
+  validateNextVersion({
+    currentVersion,
+    nextVersion,
+    marketLatest: isPrivate ? latestRelease : marketLatest,
+    latestLabel: isPrivate ? '最近已发布版本' : '市场最新版本',
+  })
   const tag = tagFor(config, plugin.name, nextVersion)
   const plan = {
     ok: true,
+    type: isPrivate ? 'private' : 'market',
     plugin: { name: plugin.name, dir: plugin.dir, version: currentVersion },
     currentVersion,
     nextVersion,
     bump,
     tag,
     marketLatest,
+    latestRelease,
+    latestTag,
     baseTag,
     upToDate,
     dirty: dirty !== '',
@@ -288,6 +302,7 @@ async function makePlan(opts, config, plugin) {
 function printPlan(plan) {
   const lines = [
     `插件: ${plan.plugin.name} (${plan.plugin.dir})`,
+    `类型: ${plan.type === 'private' ? '自用型（private: true，不进入市场）' : '市场型'}`,
     `版本: ${plan.currentVersion} → ${plan.nextVersion}（bump=${plan.bump}${plan.upToDate ? '，无相关变更' : ''}）`,
     `Tag: ${plan.tag}（基线：${plan.baseTag ?? '无'}）`,
     `LLM: ${plan.llm?.used ? `used (${plan.llm.model})` : `not used${plan.llm?.error ? ` — ${plan.llm.error}` : ''}`}`,
@@ -314,6 +329,7 @@ function loadPlanFile(file, plugin) {
 async function cmdPublish(opts, config) {
   const plugins = listPlugins(ROOT, config)
   const plugin = pickPlugin(plugins, opts.plugin)
+  const isPrivate = pluginType(plugin) === 'private'
   if (opts.plan && opts.llm) throw new Error('--plan 与 --llm 不能同时使用：计划文件已含版本与文案，不再调用 LLM')
   if (opts.plan && opts.notesFile) throw new Error('--plan 与 --notes-file 不能同时使用：请直接修改计划文件的 changelogBody（二选一）')
   let plan
@@ -322,13 +338,16 @@ async function cmdPublish(opts, config) {
   } else {
     plan = await makePlan(opts, config, plugin)
   }
+  plan = { ...plan, type: isPrivate ? 'private' : 'market' }
   if (plan.upToDate && !opts.force) {
     return { ok: true, upToDate: true, plugin: plugin.name, currentVersion: plugin.version, message: '没有需要发布的相关变更（如确需重发请显式指定 --bump/--version 或 --force）' }
   }
   if (opts.dryRun) {
     printPlan(plan)
-    console.log('\n[dry-run] 将执行：bump package.json → 更新 CHANGELOG → commit → tag → 更新 market/index.json → commit → push main+tag → gh release create（含 tarball）→ release:check --strict')
-    return { ok: true, dryRun: true, plan }
+    console.log(isPrivate
+      ? '\n[dry-run] 将执行：bump package.json → 更新 CHANGELOG → commit → tag → push main+tag → gh release create（含 tarball）→ release:check --strict（自用型：不写 market/index.json）'
+      : '\n[dry-run] 将执行：bump package.json → 更新 CHANGELOG → commit → tag → 更新 market/index.json → commit → push main+tag → gh release create（含 tarball）→ release:check --strict')
+    return { ok: true, dryRun: true, type: isPrivate ? 'private' : 'market', plan }
   }
 
   const branch = gitOut(['rev-parse', '--abbrev-ref', 'HEAD'])
@@ -339,8 +358,17 @@ async function cmdPublish(opts, config) {
   if (status.trim() !== '') throw new Error(`工作区不干净，请先提交或清理后再发布：\n${status}`)
   const releaseDate = opts.date || new Date().toISOString().slice(0, 10)
   const marketCurrent = loadMarketIndex(config)
-  const marketLatest = marketCurrent.plugins?.find((entry) => entry?.name === plugin.name)?.versions?.[0]?.version ?? null
-  const nextVersion = validateNextVersion({ currentVersion: plugin.version, nextVersion: plan.nextVersion, marketLatest })
+  if (isPrivate && marketCurrent.plugins?.some((entry) => entry?.name === plugin.name)) {
+    throw new Error(`自用型插件 ${plugin.name}（private: true）不应出现在 ${config.marketIndex}；请先从市场索引移除`)
+  }
+  const marketLatest = isPrivate ? null : marketCurrent.plugins?.find((entry) => entry?.name === plugin.name)?.versions?.[0]?.version ?? null
+  const latestTag = isPrivate ? latestReleasedVersion(config, plugin.name, gitOut(['tag', '--list'])) : null
+  const nextVersion = validateNextVersion({
+    currentVersion: plugin.version,
+    nextVersion: plan.nextVersion,
+    marketLatest: isPrivate ? latestTag : marketLatest,
+    latestLabel: isPrivate ? '最近已发布版本' : '市场最新版本',
+  })
   const tag = tagFor(config, plugin.name, nextVersion)
   if (gitOut(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])) throw new Error(`tag ${tag} 已存在，不能重复发布 ${nextVersion}`)
   if (!plugin.pkg.engines?.dsh) throw new Error(`插件 ${plugin.name} 缺少 engines.dsh，无法发布`)
@@ -369,23 +397,26 @@ async function cmdPublish(opts, config) {
   const releaseCommit = gitOut(['rev-parse', 'HEAD'])
   git(['tag', '-a', tag, '-m', config.tagMessage.replaceAll('{tag}', tag).replaceAll('{name}', plugin.name).replaceAll('{version}', nextVersion)])
 
-  // 4) market index + commit B
-  const index = loadMarketIndex(config)
-  const entry = ensureMarketPlugin(index, config, plugin, marketHelpers(config, plugin))
-  addMarketVersion(entry, {
-    version: nextVersion,
-    publishTimestamp: Math.floor(Date.now() / 1000),
-    source: { type: 'git', url: config.gitUrl, commit: releaseCommit, path: plugin.dir },
-    engines: { dsh: plugin.pkg.engines.dsh },
-  }, config)
-  const marketPath = join(ROOT, config.marketIndex)
-  mkdirSync(dirname(marketPath), { recursive: true })
-  writeFileSync(marketPath, JSON.stringify(index, null, 2) + '\n')
-  git(['add', '--', config.marketIndex])
-  const marketSubject = formatCommitMessage(config.marketCommitMessage, { name: plugin.name, version: nextVersion, tag })
-  git(['commit', '--only', '-m', marketSubject,
-    '-m', `why: 市场索引加入 ${plugin.name}@${nextVersion}，source.commit 指向 ${releaseCommit.slice(0, 12)}。`, '--', config.marketIndex])
-  const marketCommit = gitOut(['rev-parse', 'HEAD'])
+  // 4) market index + commit B (market plugins only; self-use plugins skip the market)
+  let marketCommit = null
+  if (!isPrivate) {
+    const index = loadMarketIndex(config)
+    const entry = ensureMarketPlugin(index, config, plugin, marketHelpers(config, plugin))
+    addMarketVersion(entry, {
+      version: nextVersion,
+      publishTimestamp: Math.floor(Date.now() / 1000),
+      source: { type: 'git', url: config.gitUrl, commit: releaseCommit, path: plugin.dir },
+      engines: { dsh: plugin.pkg.engines.dsh },
+    }, config)
+    const marketPath = join(ROOT, config.marketIndex)
+    mkdirSync(dirname(marketPath), { recursive: true })
+    writeFileSync(marketPath, JSON.stringify(index, null, 2) + '\n')
+    git(['add', '--', config.marketIndex])
+    const marketSubject = formatCommitMessage(config.marketCommitMessage, { name: plugin.name, version: nextVersion, tag })
+    git(['commit', '--only', '-m', marketSubject,
+      '-m', `why: 市场索引加入 ${plugin.name}@${nextVersion}，source.commit 指向 ${releaseCommit.slice(0, 12)}。`, '--', config.marketIndex])
+    marketCommit = gitOut(['rev-parse', 'HEAD'])
+  }
 
   // 5) tarball + notes (temp dir cleaned up unless --keep-temp)
   const tmp = mkdtempSync(join(tmpdir(), 'dsh-release-'))
@@ -445,6 +476,7 @@ async function cmdPublish(opts, config) {
 
   return {
     ok: true,
+    type: isPrivate ? 'private' : 'market',
     plugin: plugin.name,
     version: nextVersion,
     previousVersion: plugin.version,
@@ -457,7 +489,8 @@ async function cmdPublish(opts, config) {
     tarballKept: Boolean(opts.keepTemp),
     releaseUrl,
     pushed: !opts.noPush,
-    marketIndex: config.marketIndex,
+    publishedToMarket: !isPrivate,
+    marketIndex: isPrivate ? null : config.marketIndex,
     llm: plan.llm ?? null,
   }
 }

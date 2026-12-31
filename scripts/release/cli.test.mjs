@@ -137,6 +137,44 @@ function makeRepo({ released = false, legacy = false } = {}) {
   }
 }
 
+/**
+ * Add a self-use plugin (`private: true`, never in the market index) to a temp repo.
+ * released=true creates a tagged 0.1.0 with a matching CHANGELOG entry.
+ */
+function addPrivatePlugin(repo, { version = '0.1.0', released = true, changelogHeading = true } = {}) {
+  const pkg = {
+    name: '@caleee/internal-demo',
+    version,
+    private: true,
+    type: 'module',
+    description: 'Internal demo plugin',
+    license: 'MIT',
+    author: 'caleee',
+    icon: './icon.svg',
+    engines: { dsh: '>=0.4.0-rc.2 <0.5.0' },
+    dsh: { manifestVersion: 1, bundle: { patch: './cordis.patch.yml' } },
+  }
+  write(join(repo.root, 'packages/internal-demo/package.json'), JSON.stringify(pkg, null, 2) + '\n')
+  write(join(repo.root, 'packages/internal-demo/cordis.patch.yml'), "- insert:\n    - id: internal-demo\n      name: '@caleee/internal-demo'\n")
+  write(join(repo.root, 'packages/internal-demo/index.js'), "export const name = 'internal-demo'\nexport function apply() {}\n")
+  write(join(repo.root, 'packages/internal-demo/icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36"></svg>\n')
+  write(join(repo.root, 'packages/internal-demo/locale/en.json'), JSON.stringify({ meta: { title: 'Internal', description: 'Internal plugin' } }))
+  write(join(repo.root, 'packages/internal-demo/README.md'), '# internal\n')
+  if (changelogHeading) {
+    const changelog = readFileSync(join(repo.root, 'CHANGELOG.md'), 'utf8')
+    writeFileSync(
+      join(repo.root, 'CHANGELOG.md'),
+      changelog.replace('## [Unreleased]\n', `## [Unreleased]\n\n## [@caleee/internal-demo@${version}] - 2026-01-01\n\n### Added\n\n- internal\n`),
+    )
+  }
+  git(repo.root, 'add', '--', 'packages/internal-demo', 'CHANGELOG.md')
+  git(repo.root, 'commit', '-q', '-m', 'feat(internal): 新增自用插件')
+  if (released) {
+    const tag = `@caleee/internal-demo@${version}`
+    git(repo.root, 'tag', '-a', tag, '-m', `${tag} — 发布 @caleee/internal-demo ${version}`)
+  }
+}
+
 test('CLI plan: docs-only feat stays patch; code feat bumps minor; explicit flags work', (t) => {
   const repo = makeRepo({ released: true })
   t.after(repo.cleanup)
@@ -425,4 +463,136 @@ test('CLI publish --plan still enforces engines.dsh before writing', (t) => {
   assert.match(r.stderr, /缺少 engines\.dsh/)
   assert.equal(git(repo.root, 'rev-parse', 'HEAD'), headBefore)
   assert.equal(JSON.parse(readFileSync(pkgPath, 'utf8')).version, '0.1.0')
+})
+
+test('release-check: self-use plugin passes strict with tag+changelog, stays out of market, and rejects tampering', (t) => {
+  const repo = makeRepo({ released: true })
+  t.after(repo.cleanup)
+  addPrivatePlugin(repo, { released: true })
+  let r = repo.check(['--strict', '--json'])
+  assert.equal(r.status, 0, r.stdout)
+  let out = parseJsonOutput(r)
+  assert.equal(out.ok, true)
+  const internal = out.plugins.find((entry) => entry.plugin === '@caleee/internal-demo')
+  assert.equal(internal.type, 'private')
+  assert.equal(internal.published, true)
+  assert.equal(internal.tag, '@caleee/internal-demo@0.1.0')
+  assert.equal(out.plugins.find((entry) => entry.plugin === '@caleee/demo').type, 'market')
+  const market = JSON.parse(readFileSync(join(repo.root, 'market/index.json'), 'utf8'))
+  assert.equal(market.plugins.some((entry) => entry.name === '@caleee/internal-demo'), false)
+
+  // A new self-use plugin without a release tag: non-strict warns, strict fails.
+  const pending = makeRepo({ released: true })
+  t.after(pending.cleanup)
+  addPrivatePlugin(pending, { released: false, changelogHeading: false })
+  r = pending.check(['--json'])
+  assert.equal(r.status, 0, r.stdout)
+  out = parseJsonOutput(r)
+  assert.ok(out.warnings.some((w) => /@caleee\/internal-demo@0\.1\.0 尚未发布（尚无 release tag）/.test(w)))
+  assert.ok(out.warnings.some((w) => /@caleee\/internal-demo.*缺少版本 0\.1\.0/.test(w)))
+  r = pending.check(['--strict', '--json'])
+  assert.notEqual(r.status, 0)
+  out = parseJsonOutput(r)
+  assert.ok(out.errors.some((e) => /@caleee\/internal-demo@0\.1\.0 尚未发布/.test(e)))
+
+  // Self-use plugins must never leak into the market index.
+  const leaked = makeRepo({ released: true })
+  t.after(leaked.cleanup)
+  addPrivatePlugin(leaked, { released: true })
+  const leakedMarket = JSON.parse(readFileSync(join(leaked.root, 'market/index.json'), 'utf8'))
+  leakedMarket.plugins.push({ name: '@caleee/internal-demo', versions: [] })
+  writeFileSync(join(leaked.root, 'market/index.json'), JSON.stringify(leakedMarket, null, 2) + '\n')
+  git(leaked.root, 'add', '--', 'market/index.json')
+  git(leaked.root, 'commit', '-q', '-m', 'chore: 泄漏自用插件到市场')
+  r = leaked.check(['--strict', '--json'])
+  assert.notEqual(r.status, 0)
+  out = parseJsonOutput(r)
+  assert.ok(out.errors.some((e) => /自用型插件（private: true）不应出现在/.test(e)))
+
+  // A release tag whose commit carries a different version must fail.
+  const tampered = makeRepo({ released: true })
+  t.after(tampered.cleanup)
+  addPrivatePlugin(tampered, { released: true })
+  const pkgPath = join(tampered.root, 'packages/internal-demo/package.json')
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  pkg.version = '0.2.0'
+  writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
+  git(tampered.root, 'add', '--', 'packages/internal-demo/package.json')
+  git(tampered.root, 'commit', '-q', '-m', 'chore: 篡改版本用于测试')
+  git(tampered.root, 'tag', '-f', '@caleee/internal-demo@0.1.0', 'HEAD')
+  r = tampered.check(['--strict', '--json'])
+  assert.notEqual(r.status, 0)
+  out = parseJsonOutput(r)
+  assert.ok(out.errors.some((e) => /tag @caleee\/internal-demo@0\.1\.0 下的包版本是 0\.2\.0/.test(e)))
+})
+
+test('CLI publish self-use end-to-end: no market update or commit; strict check passes', (t) => {
+  const repo = makeRepo({ released: true })
+  t.after(repo.cleanup)
+  addPrivatePlugin(repo, { released: true })
+  repo.commit('docs: 更新内部插件说明', { 'packages/internal-demo/README.md': '# internal\n\nMore.\n' })
+  const marketBefore = readFileSync(join(repo.root, 'market/index.json'), 'utf8')
+
+  let r = repo.run(['plan', '--plugin', '@caleee/internal-demo', '--no-llm', '--json'])
+  assert.equal(r.status, 0, r.stderr)
+  let plan = parseJsonOutput(r)
+  assert.equal(plan.type, 'private')
+  assert.equal(plan.marketLatest, null)
+  assert.equal(plan.latestRelease, '0.1.0')
+  assert.equal(plan.latestTag, '@caleee/internal-demo@0.1.0')
+  assert.equal(plan.baseTag, '@caleee/internal-demo@0.1.0')
+  assert.equal(plan.bump, 'patch')
+  assert.equal(plan.nextVersion, '0.1.1')
+  assert.deepEqual(plan.changedFiles, ['packages/internal-demo/README.md'])
+
+  r = repo.run(['publish', '--plugin', '@caleee/internal-demo', '--version', '0.1.1', '--no-push', '--skip-release'])
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`)
+  const result = parseJsonOutput(r)
+  assert.equal(result.ok, true)
+  assert.equal(result.type, 'private')
+  assert.equal(result.marketCommit, null)
+  assert.equal(result.marketIndex, null)
+  assert.equal(result.publishedToMarket, false)
+  assert.match(result.tarballName, /internal-demo-0\.1\.1\.tgz/)
+  assert.equal(JSON.parse(readFileSync(join(repo.root, 'packages/internal-demo/package.json'), 'utf8')).version, '0.1.1')
+  assert.equal(readFileSync(join(repo.root, 'market/index.json'), 'utf8'), marketBefore)
+  assert.match(git(repo.root, 'log', '-1', '--format=%s'), /^chore\(release\): 发布 0\.1\.1$/)
+  assert.equal(git(repo.root, 'tag', '--list', '@caleee/internal-demo@0.1.1'), '@caleee/internal-demo@0.1.1')
+
+  const check = repo.check(['--strict', '--json'])
+  assert.equal(check.status, 0, check.stdout)
+  const out = parseJsonOutput(check)
+  assert.equal(out.ok, true)
+  assert.equal(out.plugins.find((entry) => entry.plugin === '@caleee/internal-demo').published, true)
+
+  r = repo.run(['plan', '--plugin', '@caleee/internal-demo', '--no-llm', '--json'])
+  assert.equal(r.status, 0, r.stderr)
+  plan = parseJsonOutput(r)
+  assert.equal(plan.latestRelease, '0.1.1')
+  assert.equal(plan.latestTag, '@caleee/internal-demo@0.1.1')
+  assert.equal(plan.nextVersion, '0.1.2')
+})
+
+test('CLI guards: self-use publish rejects market leakage and plan enforces the latest release tag', (t) => {
+  const repo = makeRepo({ released: true })
+  t.after(repo.cleanup)
+  addPrivatePlugin(repo, { released: true })
+
+  git(repo.root, 'tag', '-a', '@caleee/internal-demo@0.2.0', '-m', 'future release')
+  let r = repo.run(['plan', '--plugin', '@caleee/internal-demo', '--no-llm', '--version', '0.1.5'])
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /必须大于最近已发布版本 0\.2\.0/)
+  git(repo.root, 'tag', '-d', '@caleee/internal-demo@0.2.0')
+
+  const marketPath = join(repo.root, 'market/index.json')
+  const market = JSON.parse(readFileSync(marketPath, 'utf8'))
+  market.plugins.push({ name: '@caleee/internal-demo', versions: [] })
+  writeFileSync(marketPath, JSON.stringify(market, null, 2) + '\n')
+  git(repo.root, 'add', '--', 'market/index.json')
+  git(repo.root, 'commit', '-q', '-m', 'chore: 测试市场泄漏')
+  const headBefore = git(repo.root, 'rev-parse', 'HEAD')
+  r = repo.run(['publish', '--plugin', '@caleee/internal-demo', '--version', '0.1.1'])
+  assert.notEqual(r.status, 0)
+  assert.match(r.stderr, /自用型插件.*不应出现在/)
+  assert.equal(git(repo.root, 'rev-parse', 'HEAD'), headBefore)
 })

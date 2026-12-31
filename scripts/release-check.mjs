@@ -2,13 +2,14 @@
 /**
  * Multi-plugin version / release consistency gate for dsh-plugins.
  *
- * For every releasable package (packages/* with dsh.bundle.patch) it checks:
+ * For every plugin package (packages/* with dsh.bundle.patch) it checks:
  *   - package version is SemVer, engines.dsh present, CHANGELOG has the version entry;
- *   - the plugin market index has an entry whose versions are valid/sorted and each
- *     version's git commit exists and carries the same package version/engines/name;
- *   - the release tag (config tagFormat, or configured legacy tag like v0.2.0) exists
- *     and points at that commit;
- *   - the current tree version is published, or is a newer unreleased dev version
+ *   - market plugins (`private` not true): the plugin market index has an entry whose
+ *     versions are valid/sorted and each version's git commit exists and carries the
+ *     same package version/engines/name; the release tag points at that commit;
+ *   - self-use plugins (`private: true`): symmetric tag/CHANGELOG/commit-package checks
+ *     for every existing release tag, and the plugin must NOT appear in the market index;
+ *   - the current tree version is released, or is a newer unreleased dev version
  *     (warning; error with --strict).
  *
  * Usage: node scripts/release-check.mjs [--strict] [--json]
@@ -18,7 +19,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  changelogHeadingCandidates, compareSemver, findChangelogSection, listPlugins, loadConfig, SEMVER, tagCandidates,
+  changelogHeadingCandidates, compareSemver, findChangelogSection, listPlugins, loadConfig,
+  pluginType, releasedVersionsFromTags, SEMVER, tagCandidates,
 } from './release/lib.mjs'
 
 const ROOT = process.env.RELEASE_ROOT ? resolve(process.env.RELEASE_ROOT) : resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -93,18 +95,74 @@ function findReleaseTag(name, version) {
 }
 
 for (const plugin of plugins) {
-  const info = { plugin: plugin.name, dir: plugin.dir, version: plugin.version, published: false, marketLatest: null, tag: null }
-  pluginsInfo.push(info)
+  const type = pluginType(plugin)
+  const isPrivate = type === 'private'
   const pkg = plugin.pkg
+  const info = { plugin: plugin.name, dir: plugin.dir, version: plugin.version, type, published: false, marketLatest: null, tag: null }
+  pluginsInfo.push(info)
   if (!SEMVER.test(String(plugin.version))) err(`${plugin.name}: package.json version 非法：${String(plugin.version)}`)
   if (!pkg.engines?.dsh) err(`${plugin.name}: 缺少 engines.dsh`)
-  if (pkg.private === true) err(`${plugin.name}: package.json 不应设 private: true（需要可安装的包元数据）`)
   if (pkg.name !== plugin.name) err(`${plugin.name}: 包名与目录发现结果不一致`)
 
   const headingMissingMessage = `${plugin.name}: ${config.changelog} 缺少版本 ${plugin.version} 的条目（期望标签 ${changelogHeadingCandidates(config, plugin.name, plugin.version).map((v) => `[${v}]`).join(' 或 ')}）`
   const hasHeading = Boolean(findChangelogSection(changelog, changelogHeadingCandidates(config, plugin.name, plugin.version)))
 
   const marketPlugin = market?.plugins?.find((entry) => entry?.name === plugin.name)
+  if (isPrivate) {
+    // Self-use plugins: same release/tag/CHANGELOG rigor as market plugins, never in the market.
+    if (marketPlugin) {
+      err(`${plugin.name}: 自用型插件（private: true）不应出现在 ${config.marketIndex}；插件市场不应能查到它`)
+    }
+    const tags = git(['tag', '--list']).split(/\r?\n/).filter(Boolean)
+    const released = releasedVersionsFromTags(config, plugin.name, tags)
+    info.releasedVersions = released.map((item) => item.version)
+    const currentTag = findReleaseTag(plugin.name, plugin.version)
+    if (!hasHeading) {
+      if (currentTag || strict) err(headingMissingMessage)
+      else warn(headingMissingMessage)
+    }
+    for (const { version: v, tag } of released) {
+      const sha = git(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])
+      if (!sha) {
+        if (!shallow) err(`${plugin.name}@${v}: release tag ${tag} 无法解析为 commit`)
+        continue
+      }
+      const raw = git(['show', `${sha}:${plugin.dir}/package.json`])
+      if (!raw) {
+        err(`${plugin.name}@${v}: 无法读取 tag ${tag} 下的 package.json`)
+      } else {
+        try {
+          const at = JSON.parse(raw)
+          if (at.version !== v) err(`${plugin.name}@${v}: tag ${tag} 下的包版本是 ${String(at.version)}`)
+          if (at.name !== plugin.name) err(`${plugin.name}@${v}: tag ${tag} 下的包名是 ${String(at.name)}`)
+          if (v === plugin.version && at.engines?.dsh !== pkg.engines?.dsh) {
+            err(`${plugin.name}@${v}: tag ${tag} 下 engines.dsh (${String(at.engines?.dsh)}) 与当前包不一致`)
+          }
+        } catch { err(`${plugin.name}@${v}: tag ${tag} 下的 package.json 无法解析`) }
+      }
+      const cdHeading = findChangelogSection(changelog, changelogHeadingCandidates(config, plugin.name, v))
+      if (!cdHeading) err(`${plugin.name}@${v}: ${config.changelog} 缺少该版本的条目`)
+    }
+    const latest = released[0]?.version ?? null
+    info.latest = latest
+    if (!latest) {
+      const message = `${plugin.name}@${plugin.version} 尚未发布（尚无 release tag）`
+      if (strict) err(message)
+      else warn(message)
+    } else if (compareSemver(plugin.version, latest) < 0) {
+      err(`${plugin.name}: 当前包版本 ${plugin.version} 低于最近已发布版本 ${latest}`)
+    } else if (compareSemver(plugin.version, latest) > 0) {
+      const message = `${plugin.name}@${plugin.version} 尚未发布（最近已发布 ${latest}，无对应 tag）`
+      if (strict) err(message)
+      else warn(message)
+    }
+    if (currentTag) {
+      info.published = true
+      info.tag = currentTag.tag
+    }
+    continue
+  }
+
   if (!marketPlugin) {
     const tag = findReleaseTag(plugin.name, plugin.version)
     const message = `${plugin.name}: ${config.marketIndex} 缺少插件条目（当前版本 ${plugin.version} 尚未发布）`
@@ -205,9 +263,9 @@ for (const plugin of plugins) {
 if (jsonOut) {
   console.log(JSON.stringify({ ok: errors.length === 0, strict, plugins: pluginsInfo, errors, warnings }, null, 2))
 } else {
-  console.log(`release-check${strict ? ' (strict)' : ''}: ${plugins.map((p) => `${p.name}@${p.version}`).join(', ') || '无插件'}`)
+  console.log(`release-check${strict ? ' (strict)' : ''}: ${plugins.map((p) => `${p.name}@${p.version}${pluginType(p) === 'private' ? ' [自用]' : ' [市场]'}`).join(', ') || '无插件'}`)
   for (const info of pluginsInfo) {
-    console.log(`  - ${info.plugin}: ${info.version}${info.published ? ' 已发布' : ' 未发布'}${info.marketLatest ? `（市场最新 ${info.marketLatest}）` : ''}${info.tag ? ` tag=${info.tag}` : ''}`)
+    console.log(`  - ${info.plugin}: ${info.version}${info.published ? ' 已发布' : ' 未发布'}${info.marketLatest ? `（市场最新 ${info.marketLatest}）` : ''}${info.tag ? ` tag=${info.tag}` : ''}${info.type === 'private' ? ' [自用型，不进入市场]' : ''}`)
   }
   for (const message of warnings) console.log(`  WARN  ${message}`)
   for (const message of errors) console.log(`  ERROR ${message}`)

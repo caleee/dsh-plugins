@@ -1,12 +1,13 @@
 name: Release DSH plugin
 description: >-
   Agent-LLM driven release action: bump version, update CHANGELOG, commit/tag,
-  update market/index.json, push main+tag, build tarball, create the GitHub
-  Release and run the strict release consistency check. GitHub-only distribution
-  (never publishes to npm).
+  update market/index.json for market plugins (self-use plugins with
+  package.json private: true skip the market), push main+tag, build tarball,
+  create the GitHub Release and run the strict release consistency check.
+  GitHub-only distribution (never publishes to npm).
 inputs:
   plugin:
-    description: Package name of the plugin to release (e.g. @caleee/dsh-pipeline)
+    description: Package name of the plugin to release (market or self-use; e.g. @caleee/dsh-pipeline or @caleee/dsh-brain-capture)
     required: true
   bump:
     description: SemVer bump when version is empty (auto|patch|minor|major)
