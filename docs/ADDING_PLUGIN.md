@@ -38,7 +38,7 @@ gh workflow run release.yml --repo caleee/dsh-plugins -f plugin=@caleee/<name> -
 pnpm release:check --strict && gh release view "@caleee/<name>@$(jq -r .nextVersion /tmp/plan.json)"
 ```
 
-首次发布前没有历史 tag：`release plan` 会读取该插件目录的全部提交（最多 100 条）作为基线；`package.json` 初始 `0.0.0`，用 `--bump minor` 得到 `0.1.0`（或 `--version <高于当前版本>`）。发布脚本强制 `nextVersion > 当前版本` 且 `> 市场最新`。
+首次发布前没有该版本的 tag：`release plan` 在当前版本没有 tag 时会回退到该插件最新的 canonical/legacy tag；若仍没有（全新插件）则读取该插件目录的全部提交（最多 100 条）作为基线。`package.json` 初始 `0.0.0`，用 `--bump minor` 得到 `0.1.0`（或 `--version <高于当前版本>`）。发布脚本强制 `nextVersion > 当前版本` 且 `> 市场最新`。
 
 ## 4. 后续版本
 

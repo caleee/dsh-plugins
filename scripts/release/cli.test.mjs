@@ -19,7 +19,7 @@ function git(root, ...args) {
 }
 function runNode(root, script, args, env = {}) {
   return spawnSync(process.execPath, [script, ...args], {
-    cwd: root, encoding: 'utf8', env: { ...process.env, RELEASE_ROOT: root, ...env },
+    cwd: root, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '', RELEASE_ROOT: root, ...env },
   })
 }
 function parseJsonOutput(result) {
@@ -316,7 +316,7 @@ test('release-check: canonical + legacy released repos pass strict; moved tag fa
   assert.ok(out.errors.some((e) => /@caleee\/other.*缺少插件条目/.test(e)))
 })
 
-test('CLI guards round 2: --plan conflicts, wrong plugin plan, non-default branch, missing engines.dsh', (t) => {
+test('CLI guards: --plan conflicts, wrong plugin plan, non-default branch, missing engines.dsh', (t) => {
   const repo = makeRepo({ released: true })
   t.after(repo.cleanup)
   repo.commit('docs: 更新 README', { 'packages/demo/README.md': '# demo\n\nMore docs.\n' })
