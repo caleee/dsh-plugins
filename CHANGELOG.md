@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 文档：补充 `release.yml` Action 自检（发布前 test/pack/release:check、发布后 strict）与 bot 推送不再触发 `ci.yml` 的说明。
+
 ## [@caleee/dsh-pipeline@0.2.1] - 2026-12-31
 
 ### Changed

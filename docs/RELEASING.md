@@ -88,6 +88,7 @@
 - 每个市场版本的 release tag（canonical 或配置的 legacy）存在且指向 `source.commit`；对应 CHANGELOG 章节存在；
 - 当前工作树版本：已发布（市场 + tag 齐全）→ 通过；比市场最新更新且未发布 → 默认 warning，`--strict` error；低于市场最新 → error。
 - CI：`pnpm test`（包测试 + 发布脚本单测）、`pnpm pack:check`、`pnpm release:check`；`actions/checkout` 用 `fetch-depth: 0` 以读取全部 tag/历史。
+- Action 自检：`release.yml` 的 composite action 在发布前运行 `pnpm test`、`pnpm pack:check`、`pnpm release:check`，发布后脚本再跑 `release:check --strict`；用 `GITHUB_TOKEN` 推送的 bot 提交不会再触发 `ci.yml`（GitHub 防递归规则），因此发布 workflow 的自检即发布门禁。
 
 ## 6. 失败恢复与回滚
 
