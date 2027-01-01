@@ -17,6 +17,7 @@
 |---|---|---|
 | [`@caleee/dsh-pipeline`](packages/dsh-pipeline/README.md) | 市场型 | 显式触发的六环工作流水线（align → plan → execute → simplify → review → finish）：内置协议、宿主硬门、自动子代理调度 |
 | [`@caleee/dsh-brain-capture`](packages/dsh-brain-capture/README.md) | 自用型 | brain-capture 提醒插件：会话用过写入/执行类工具后，回合结束注入一次节流提醒，提示 agent 向 brain 投线索；不进市场 |
+| [`@caleee/dsh-feedback`](packages/dsh-feedback/README.md) | 自用型 | 反馈线索钩子：监控自研 skill / 插件 / CLI / MCP 的使用与失败信号，提醒 agent 评估并把缺陷/优化需求以 GitHub Issue 投递到对应仓库；处理线索时生成调查简报与二次确认清单；不进市场 |
 
 ## 安装（GitHub 分发，不发 npm 包）
 
@@ -36,12 +37,16 @@ dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-brain-
 # 或本地 link（开发）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-brain-capture
 
+# 自用型 @caleee/dsh-feedback（当前 0.0.0 未发布开发版，本地 link）
+dsh plugin --profile <profile> add link:$PWD/packages/dsh-feedback
+
 # 从本地检出（开发；市场型同样可用）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-pipeline
 
 # 移除
 dsh plugin --profile <profile> remove @caleee/dsh-pipeline
 dsh plugin --profile <profile> remove @caleee/dsh-brain-capture
+dsh plugin --profile <profile> remove @caleee/dsh-feedback
 ```
 
 切换/移除后重启对应 DSH 会话（或新建会话）使插件生效。配置核对：
@@ -63,8 +68,8 @@ pnpm release:check    # 版本/CHANGELOG/tag/市场索引一致性（--strict �
 ```
 
 - Node ESM；Node `^24.22.3 || >=26.13.1`（与 DSH 0.4.0-rc.2 要求一致）。
-- 包目录：`packages/dsh-pipeline/`（市场型）、`packages/dsh-brain-capture/`（自用型）；每个包源码 `lib.js`（纯函数）+ `index.js`（插件接线），测试 `tests/`。
-- 运行时只依赖 DSH 官方 base 服务与官方 peer 包（`@deepseek-ai/dsh-tools` / `@deepseek-ai/dsh-llm`）；不依赖第三方插件或本机 skills。
+- 包目录：`packages/dsh-pipeline/`（市场型）、`packages/dsh-brain-capture/`（自用型）、`packages/dsh-feedback/`（自用型）；每个包源码 `lib.js`（纯函数）+ `index.js`（插件接线），测试 `tests/`。
+- 运行时只依赖 DSH 官方 base 服务与官方 peer 包（`@deepseek-ai/dsh-tools` / `@deepseek-ai/dsh-llm`）；不依赖第三方插件或本机 skills。`dsh-feedback` 按自用型设计调用本机 `gh`（解压回退 `zstd`）、`git`（只读 `rev-parse --short HEAD`）、读取本机会话日志（`~/.dsh/sessions/`）与目标仓本机克隆的声明源（默认 `~/Documents/repository/{skills,dsh-plugins}`）。
 - 贡献约定见 [AGENTS.md](AGENTS.md)；新增插件见 [docs/ADDING_PLUGIN.md](docs/ADDING_PLUGIN.md)。
 
 ## 版本、Tag 与市场索引

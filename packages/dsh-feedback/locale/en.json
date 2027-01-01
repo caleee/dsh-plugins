@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH Feedback hooks",
+    "description": "Self-use plugin (private, not listed in the plugin market): watches actual usage of self-use skills / DSH plugins / CLI / MCP for failure signals, reminds the agent to evaluate and file valuable defect or improvement leads as GitHub issues in the owner repo, and prepares investigation briefs with a re-validation checklist when handling them.",
+    "detail": "docs/DETAIL.md"
+  }
+}

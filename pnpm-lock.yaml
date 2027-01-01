@@ -14,6 +14,15 @@ importers:
         specifier: 0.4.0-rc.2
         version: 0.4.0-rc.2(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.2(@deepseek-ai/cordis@4.3.0))
 
+  packages/dsh-feedback:
+    devDependencies:
+      '@deepseek-ai/dsh-llm':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2(@deepseek-ai/cordis@4.3.0)(@deepseek-ai/dsh-error@0.4.0-rc.2(@deepseek-ai/cordis@4.3.0))
+      '@deepseek-ai/dsh-tools':
+        specifier: 0.4.0-rc.2
+        version: 0.4.0-rc.2(a0dd9ab4a6ae11ccea371f217c47b8cf)
+
   packages/dsh-pipeline:
     devDependencies:
       '@deepseek-ai/dsh-tools':

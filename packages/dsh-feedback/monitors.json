@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "repos": {
+    "caleee/skills": { "path": "~/Documents/repository/skills", "source": "skills.json" },
+    "caleee/dsh-plugins": { "path": "~/Documents/repository/dsh-plugins", "source": "packages" }
+  },
+  "monitors": [
+    { "id": "skill:agent-doctor", "kind": "skill", "name": "agent-doctor", "repo": "caleee/skills", "match": { "skill": "agent-doctor" }, "path": "agent-doctor/" },
+    { "id": "skill:architecture-guide", "kind": "skill", "name": "architecture-guide", "repo": "caleee/skills", "match": { "skill": "architecture-guide" }, "path": "architecture-guide/" },
+    { "id": "skill:commit-message", "kind": "skill", "name": "commit-message", "repo": "caleee/skills", "match": { "skill": "commit-message" }, "path": "commit-message/" },
+    { "id": "skill:ext-repo-guard", "kind": "skill", "name": "ext-repo-guard", "repo": "caleee/skills", "match": { "skill": "ext-repo-guard" }, "path": "ext-repo-guard/" },
+    { "id": "skill:github-repo-search", "kind": "skill", "name": "github-repo-search", "repo": "caleee/skills", "match": { "skill": "github-repo-search" }, "path": "github-repo-search/" },
+    { "id": "skill:http-probe", "kind": "skill", "name": "http-probe", "repo": "caleee/skills", "match": { "skill": "http-probe" }, "path": "http-probe/" },
+    { "id": "skill:llm-wiki", "kind": "skill", "name": "llm-wiki", "repo": "caleee/skills", "match": { "skill": "llm-wiki" }, "path": "llm-wiki/" },
+    { "id": "skill:md-bundle", "kind": "skill", "name": "md-bundle", "repo": "caleee/skills", "match": { "skill": "md-bundle" }, "path": "md-bundle/" },
+    { "id": "skill:mysql-cli", "kind": "skill", "name": "mysql-cli", "repo": "caleee/skills", "match": { "skill": "mysql-cli" }, "path": "mysql-cli/" },
+    { "id": "skill:nested-repos", "kind": "skill", "name": "nested-repos", "repo": "caleee/skills", "match": { "skill": "nested-repos" }, "path": "nested-repos/" },
+    { "id": "skill:obscura", "kind": "skill", "name": "obscura", "repo": "caleee/skills", "match": { "skill": "obscura" }, "path": "obscura/" },
+    { "id": "skill:office-docs", "kind": "skill", "name": "office-docs", "repo": "caleee/skills", "match": { "skill": "office-docs" }, "path": "office-docs/" },
+    { "id": "skill:pipeline", "kind": "skill", "name": "pipeline", "repo": "caleee/skills", "match": { "skill": "pipeline" }, "path": "pipeline/" },
+    { "id": "skill:plan-persist", "kind": "skill", "name": "plan-persist", "repo": "caleee/skills", "match": { "skill": "plan-persist" }, "path": "plan-persist/" },
+    { "id": "skill:redis-cli", "kind": "skill", "name": "redis-cli", "repo": "caleee/skills", "match": { "skill": "redis-cli" }, "path": "redis-cli/" },
+    { "id": "skill:svc-ops", "kind": "skill", "name": "svc-ops", "repo": "caleee/skills", "match": { "skill": "svc-ops" }, "path": "svc-ops/" },
+    { "id": "plugin:dsh-pipeline", "kind": "plugin", "name": "@caleee/dsh-pipeline", "repo": "caleee/dsh-plugins", "match": { "tools": ["pipeline"], "runtimeSkills": ["pipeline"] } },
+    { "id": "plugin:dsh-brain-capture", "kind": "plugin", "name": "@caleee/dsh-brain-capture", "repo": "caleee/dsh-plugins", "match": {} },
+    { "id": "plugin:dsh-feedback", "kind": "plugin", "name": "@caleee/dsh-feedback", "repo": "caleee/dsh-plugins", "match": { "tools": ["feedback_list", "feedback_sync", "feedback_submit", "feedback_start", "feedback_update"], "runtimeSkills": ["dsh-feedback"] } }
+  ]
+}

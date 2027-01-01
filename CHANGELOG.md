@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-feedback@0.0.0] - 2026-12-31
+
+### Added
+
+- 新增自用型插件 `@caleee/dsh-feedback`（开发版 0.0.0，未发布；不进市场）：监控自研 skill / DSH 插件 / CLI / MCP 的实际使用与失败信号，回合结束提醒一次；`feedback_list`、`feedback_sync`、`feedback_submit`、`feedback_start`、`feedback_update` 五个工具通过本机 `gh` 完成 GitHub Issue 的查重与投递、认领、评论与关闭；`feedback_start` 汇总 issue 证据与本机会话日志摘录，生成调查简报与二次确认清单。
+- 版本化监控清单 `monitors.json`（初始注册 `caleee/skills` 全部 skill 与 `caleee/dsh-plugins` 全部插件，数据结构支持 `cli`/`mcp` 条目）；从 `skills.json` 与 `packages/*` 感知新增/移除，经确认后写入本地 override。
+- 内置 runtime skill `dsh-feedback`（价值分级：high/medium 自动投、low 需用户确认；投递与处理 SOP）；证据自动脱敏/截断；README、`docs/DETAIL.md`、locale、icon、LICENSE、`cordis.patch.yml` 与 lib/plugin 测试。
+
 ## [@caleee/dsh-brain-capture@0.1.0] - 2026-12-31
 
 ### Added
@@ -17,6 +25,7 @@
 
 ### Added
 
+- 新增自用型插件开发版 `packages/dsh-feedback`（`@caleee/dsh-feedback@0.0.0`，未发布）：根 README 插件表与安装示例、AGENTS 运行时依赖边界补充其调用本机 `gh`/读取本机会话日志的例外说明；CHANGELOG 增加 dsh-feedback 0.0.0 章节（不动 `[Unreleased]`）。
 - 发布与校验支持两类插件：`package.json` 设 `private: true` 为自用型（不进入 `market/index.json`），未设/`false` 为市场型；两类共用 SemVer、CHANGELOG、tag、GitHub Release、tarball 与 `release-check`。发布脚本支持自用型 plan/publish、Release notes、tag/CHANGELOG/commit 对称校验与市场泄漏拦截；发布脚本补自用型回归测试。
 - `pnpm pack:check` 覆盖所有包（`pnpm -r exec npm pack --dry-run`）；CI 使用 `pnpm pack:check`。
 
@@ -27,6 +36,7 @@
 
 ### Fixed
 
+- `dsh-pipeline` 审查循环加固：校验子代理报告格式（缺角色标题/结论或为提醒确认文本时判失败，不写报告）；新增 `reviewMaxAttempts`（默认 3）重审上限（超限返回 `REVIEW_MAX_ATTEMPTS_EXCEEDED`）；`stop`/`start` 清理中断遗留的 in-flight 守卫与 `running` 记录（孤儿守卫按超时预算可恢复）。`dsh-brain-capture` 跳过 `origin=subagent` 的子代理会话（不提醒、不写 marker），避免其 steer 提醒替换子代理最终报告。
 - `release-check` 对自用型按 tag 所在 commit 校验包信息与 CHANGELOG、拒绝非版本变更提交（防移动 tag），并允许只有自用型插件时缺省 `market/index.json`。
 - 已发布 tag 解析统一遵循 `config.tagFormat`（`baseTagFor`、plan/publish 的最近 release 版本），`latestRelease`/`latestTag` 仅由自用型 plan 输出。
 

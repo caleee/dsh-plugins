@@ -1,12 +1,12 @@
 # dsh-plugins — Agent 指南
 
-本仓是 caleee 维护的 DeepSeek Harness（DSH）插件 monorepo（pnpm workspace）。插件分两大类：**市场型**（`packages/dsh-pipeline`，包名 `@caleee/dsh-pipeline`，进入 `market/index.json`）与**自用型**（`packages/dsh-brain-capture`，包名 `@caleee/dsh-brain-capture`，`private: true`，不进入市场但版本/CHANGELOG/tag/GitHub Release/发版自动化/校验与市场型同待遇）。
+本仓是 caleee 维护的 DeepSeek Harness（DSH）插件 monorepo（pnpm workspace）。插件分两大类：**市场型**（`packages/dsh-pipeline`，包名 `@caleee/dsh-pipeline`，进入 `market/index.json`）与**自用型**（`packages/dsh-brain-capture`、`packages/dsh-feedback`，包名 `@caleee/dsh-brain-capture`、`@caleee/dsh-feedback`，`private: true`，不进入市场但版本/CHANGELOG/tag/GitHub Release/发版自动化/校验与市场型同待遇）。
 
 ## 工程约定
 
 - **Node ESM + pnpm workspace**：包在 `packages/*`；改包后跑 `pnpm install` 更新 lockfile。
 - **门禁**：`pnpm test`（包测试 + 发布脚本测试）必须全绿；改动后跑 `pnpm pack:check`；发版相关改动跑 `pnpm release:check`。
-- **运行时依赖边界**：插件只依赖 DSH 官方 base 服务与官方 peer 包（`dsh-pipeline` 用 `@deepseek-ai/dsh-tools`；`dsh-brain-capture` 用 `@deepseek-ai/dsh-llm`）；**不依赖**第三方插件（dsh-grill / sonata / mattpocock-skills-dsh 等）或本机 skills，也不调用 human slash 命令；功能全部内置于 `packages/`。自用型插件可按设计在提醒文案中引导 agent 使用本机工具链（如 `dsh-brain-capture` 引导 brain CLI；插件自身不加载 skills、不执行/不依赖该二进制）；市场型插件保持零本机依赖。
+- **运行时依赖边界**：插件只依赖 DSH 官方 base 服务与官方 peer 包（`dsh-pipeline` 用 `@deepseek-ai/dsh-tools`；`dsh-brain-capture` 用 `@deepseek-ai/dsh-llm`；`dsh-feedback` 用 `@deepseek-ai/dsh-tools` 与 `@deepseek-ai/dsh-llm`）；**不依赖**第三方插件（dsh-grill / sonata / mattpocock-skills-dsh 等）或本机 skills，也不调用 human slash 命令；功能全部内置于 `packages/`。自用型插件可按设计使用本机工具链：`dsh-brain-capture` 只在提醒文案中引导 agent 用 brain CLI（自身不执行、不依赖该二进制）；`dsh-feedback` 按设计调用本机 `gh`（解压回退 `zstd`）、`git`（只读 `rev-parse --short HEAD`，失败 warn）、读取本机会话日志（`~/.dsh/sessions/`）与目标仓本机克隆的声明源（默认 `~/Documents/repository/{skills,dsh-plugins}`，不可读时降级为 notes），自身不加载外部 skills、不依赖第三方插件。市场型插件保持零本机依赖。
 - **测试**：每个包 `node --test`；纯函数在 `lib.js`，接线在 `index.js`；插件级测试用 mock ctx（见 `tests/`）。
 - **文档**：包内 `README.md`（安装/类型/行为/配置）、`docs/DETAIL.md`、`locale/{en,zh}.json`（两类同规格）；跨仓文档同步仅在 M12 进行。
 - **本地痕迹**：`.agents/`（计划、审查、调研）不入仓；`.gitignore` 已忽略。计划落 `.agents/plans/<slug>/NN-*.md`，审查报告落 `.agents/reviews/`。

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH Feedback 线索钩子",
+    "description": "自用型插件（private: true，不进入插件市场）：监控自研 skill / DSH 插件 / CLI / MCP 的实际使用与异常信号，提醒 agent 评估并把有价值的缺陷/优化需求以 GitHub Issue 投递到对应仓库；处理线索时生成调查简报与二次确认清单。",
+    "detail": "docs/DETAIL.md"
+  }
+}
