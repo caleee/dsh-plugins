@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-feedback@0.1.0] - 2027-01-01
+
+### Added
+
+- 首个版本 `@caleee/dsh-feedback`（自用型，不进入插件市场）：监控自研 skill / DSH 插件 / CLI / MCP 使用中的异常与可优化信号，回合结束提醒一次；`feedback_list`、`feedback_sync`、`feedback_submit`、`feedback_start`、`feedback_update` 五个工具通过本机 `gh` 完成 GitHub Issue 的查重、投递、认领、评论与关闭；`feedback_start` 汇总 issue 正文/证据与本机会话日志摘录，生成调查简报与二次确认清单。
+- 版本化监控清单 `monitors.json`（16 个 skill + 3 个插件，支持 `cli` / `mcp` 条目）；从 `skills.json` 与 `packages/*` 感知新增/移除（损坏文件记 `notes` 并 warn、不误报移除；`cli`/`mcp` 不自动移除），经用户确认后写入本地 override。
+- 价值分级与确认门：high/medium 自动投、low 需用户确认、查重命中需确认；查重失败 fail-closed（`duplicate_check_failed`）；high 无证据需确认（`insufficient_evidence`）、medium 无证据提示 `evidenceWarning`；证据自动脱敏（JSON 引号键/下划线环境变量/嵌套字段）并受每监控对象 10 条、每会话 30 条上限约束。
+- 内置 runtime skill `dsh-feedback`（投递与处理 SOP）；README、`docs/DETAIL.md`、locale、icon、LICENSE、`cordis.patch.yml` 与 39 项测试（lib 17 + plugin 22）。
+
 ## [@caleee/dsh-pipeline@0.2.3] - 2027-01-01
 
 ### Fixed
