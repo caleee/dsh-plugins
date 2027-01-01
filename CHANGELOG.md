@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-brain-capture@0.1.1] - 2027-01-01
+
+### Fixed
+
+- 跳过 `origin=subagent` 的子代理会话：`tools/result` 与 `agent/turn-stopping` 不再提醒、不写 marker；避免 dsh-pipeline 等父流程把子代理最终文本当作报告时被提醒确认文本替换。
+
 ## [@caleee/dsh-feedback@0.1.0] - 2027-01-01
 
 ### Added

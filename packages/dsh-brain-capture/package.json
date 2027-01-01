@@ -1,6 +1,6 @@
 {
   "name": "@caleee/dsh-brain-capture",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Self-use DeepSeek Harness plugin: after a turn with write/exec tools, injects one reminder to capture durable facts/lessons (and config/credential hints) in the local brain inbox.",
   "type": "module",
