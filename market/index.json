@@ -125,6 +125,55 @@
           }
         }
       ]
+    },
+    {
+      "name": "@caleee/dsh-repo-guard",
+      "title": {
+        "en": "Repo Guard — nested repos & read-only external repos",
+        "zh": "Repo Guard — 嵌套仓双轨与外部只读仓治理"
+      },
+      "description": {
+        "en": "One plugin for two repo-governance jobs: big/small nested-repo dual-git snapshots (repo-guard snapshot) and read-only external reference repositories (status / pin / update / prune / lock / unlock / copy). Opt-in per project via a project switch in plugin settings (off by default; only enabled projects load anything): repo_guard tool, repo-guard CLI, bundled repo-guard skill, a pre-write guard that denies writes into locked external trees, and a turn-end reminder to complete the big-repo snapshot after a small-repo commit.",
+        "zh": "一个插件管两类仓库治理：大仓/小仓双轨 Git 快照（repo-guard snapshot）与外部只读参考仓（status / pin / update / prune / lock / unlock / copy）。按项目开关启用（默认全关，仅启用的项目加载任何能力；在插件设置页的「项目开关」面板直接勾选工作区）：内置 repo_guard 工具、repo-guard CLI、skill repo-guard、写已锁定外部仓的 pre-execute 硬门，以及小仓提交后回合结束提醒补大仓快照。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0icmdHcmFkIiB4MT0iMTAiIHkxPSI1NCIgeDI9IjU0IiB5Mj0iMTAiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iIzBFQTVFOSIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjAuNTUiIHN0b3AtY29sb3I9IiM2MzY2RjEiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMTBCOTgxIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cGF0aCBkPSJNMzIgNiA1NCAxNHYxN2MwIDEzLTkgMjItMjIgMjdDMTkgNTMgMTAgNDQgMTAgMzFWMTRMMzIgNloiIHN0cm9rZT0idXJsKCNyZ0dyYWQpIiBzdHJva2Utd2lkdGg9IjMuNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPgogIDxjaXJjbGUgY3g9IjI0IiBjeT0iMjQiIHI9IjQiIHN0cm9rZT0idXJsKCNyZ0dyYWQpIiBzdHJva2Utd2lkdGg9IjMiLz4KICA8Y2lyY2xlIGN4PSI0MCIgY3k9IjI0IiByPSI0IiBzdHJva2U9InVybCgjcmdHcmFkKSIgc3Ryb2tlLXdpZHRoPSIzIi8+CiAgPHBhdGggZD0iTTI0IDI4djE0TTQwIDI4djZjMCA2LTE2IDItMTYgOCIgc3Ryb2tlPSJ1cmwoI3JnR3JhZCkiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPGNpcmNsZSBjeD0iMjQiIGN5PSI0NCIgcj0iMy41IiBmaWxsPSIjNjM2NkYxIi8+Cjwvc3ZnPgo=",
+      "author": "caleee",
+      "homepage": "https://github.com/caleee/dsh-plugins/tree/main/packages/dsh-repo-guard#readme",
+      "repository": {
+        "url": "https://github.com/caleee/dsh-plugins",
+        "directory": "packages/dsh-repo-guard"
+      },
+      "metadata": {
+        "category": "workflow",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "deepseek-harness",
+          "git",
+          "nested-repos",
+          "repo-guard",
+          "readonly",
+          "snapshot"
+        ],
+        "labels": [
+          "repo-guard"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1798807809,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/caleee/dsh-plugins.git",
+            "commit": "e5a8e670ff3a0cc9ba0f01c0d6135a7c89550caa",
+            "path": "packages/dsh-repo-guard"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.2 <0.5.0"
+          }
+        }
+      ]
     }
   ]
 }
