@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-feedback@0.1.2] - 2027-01-01
+
+### Fixed
+
+- 结构化失败识别：工具结果中的结构化 JSON（`{ ok: false, error/code }` 或 JSON 文本）现在会被 `detectFailure` 解析；错误码含 `FAIL/EXCEEDED/INVALID/TIMEOUT/UNAVAILABLE/CRASH/ERROR` 等失败特征时记为失败（如 pipeline 的 `REVIEW_MAX_ATTEMPTS_EXCEEDED`、`REVIEW_REPORT_INVALID`、`REVIEW_RUN_FAILED`、`SUBAGENTS_UNAVAILABLE`）。无错误码的 `ok:false` 记为 `structured-not-ok`；`{ ok: true }` 与常规门禁拒绝（如 `PIPELINE_ALIGN_GATE`）不误报。
+
+### Changed
+
+- 同步 README 与 `docs/DETAIL.md` 对结构化失败信号的说明，并补充纯函数测试。
+
 ## [@caleee/dsh-pipeline@0.2.4] - 2027-01-01
 
 ### Fixed
