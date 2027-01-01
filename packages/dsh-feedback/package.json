@@ -1,6 +1,6 @@
 {
   "name": "@caleee/dsh-feedback",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Self-use DeepSeek Harness hook plugin: monitors self-use skills/plugins/CLI/MCP usage, reminds the agent to file valuable leads as GitHub issues in the owner repository, and prepares investigation briefs for handling them.",
   "type": "module",

@@ -5,6 +5,24 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-feedback@0.1.1] - 2027-01-01
+
+### Added
+
+- 新增 `summarizeEvidenceResult`：大 JSON 结果进入证据前做结构压缩（数组折叠为 `[N items]`、长字符串截断到 120 字符、深层对象折叠为 `{…}`），同时保留 `ok`/`error`/`drift` 等标量字段；`evidenceFromExec` 与 `parseSessionLog` 均已使用。
+- 补充 `trimSessionEvidence`（每监控对象 10 条、会话累计 30 条、按 `at` 淘汰最早）与证据压缩的纯函数测试，以及插件级大 JSON 证据压缩用例。
+
+### Changed
+
+- `trimSessionEvidence` 从 `index.js` 迁回 `lib.js`（纯函数），接线层只调用。
+- 依赖边界文案（`AGENTS.md`、`docs/ADDING_PLUGIN.md`）：`dsh-feedback` 仅在调查简报/内置 skill 文案中建议目标仓按 plan-persist / pipeline 流程跟进，插件自身不加载、不依赖外部 skills。
+- 文档：`sessionRoot` 配置补 `DSH_HOME`（`$DSH_HOME/sessions`，缺省 `~/.dsh/sessions`）；更新已发布版本的安装示例。
+
+### Fixed
+
+- issue 证据不再整段带入 `feedback_list` / `feedback_submit` 等大 JSON 结果（压缩证据噪音，收口 issue #1 实测观察）。
+- 收口 issue #1 三项遗留 P2（见上）。
+
 ## [@caleee/dsh-brain-capture@0.1.1] - 2027-01-01
 
 ### Fixed
