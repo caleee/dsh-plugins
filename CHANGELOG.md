@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-pipeline@0.2.3] - 2027-01-01
+
+### Fixed
+
+- 审查子代理报告校验：Standards / Spec 报告必须包含角色标题（`## Standards 审查` / `## Spec 审查`）与 `- 结论:` 行；若子代理最终输出为提醒确认文本（如 brain-capture 提示导致）或缺少角色格式，则该轴判失败，不再写入无效审查报告。
+- 子代理 prompt 明确要求忽略与任务无关的系统提醒（brain-capture / brain inbox 提示），不要用确认文本替换最终报告。
+- 新增 `reviewMaxAttempts` 配置（默认 3）：连续重审超过上限后 `pipeline action="run"` 返回 `REVIEW_MAX_ATTEMPTS_EXCEEDED`，不再自动派发，提示将 findings 记入遗留并由用户裁决（或调高上限）。
+- 中断恢复：`activeRuns` 记录 `{ ring, at }` 并按超时预算恢复孤儿守卫；`stop` / `start` 清理 in-flight 守卫；`stop` 把残留 `running` 的 simplify / review 记录标为 `failed`（`stopped by user`）。
+
 ## [@caleee/dsh-feedback@0.0.0] - 2026-12-31
 
 ### Added
