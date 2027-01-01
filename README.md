@@ -37,8 +37,8 @@ dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-brain-
 # 或本地 link（开发）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-brain-capture
 
-# 自用型 @caleee/dsh-feedback（当前 0.1.0；自用型，不进市场）
-dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-feedback@0.1.0&path:/packages/dsh-feedback"
+# 自用型 @caleee/dsh-feedback（当前 0.1.1；自用型，不进市场）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-feedback@0.1.1&path:/packages/dsh-feedback"
 # 或本地 link（开发）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-feedback
 

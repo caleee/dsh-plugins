@@ -134,7 +134,7 @@ Action 自检：`release.yml` 的 composite action 在发布前运行 `pnpm test
 
 - **市场型**：`@caleee/dsh-pipeline`，已发布 `0.2.0`（legacy tag `v0.2.0`）、`0.2.1`、`0.2.2`、`0.2.3`（canonical tag `@caleee/dsh-pipeline@0.2.3`；见 Release 与市场索引）。
 - **自用型**：`@caleee/dsh-brain-capture`（`private: true`），迁移自 brain 仓并完成正规化；已发布 `0.1.0`、`0.1.1`（tag `@caleee/dsh-brain-capture@0.1.1`、GitHub Release + tarball `caleee-dsh-brain-capture-0.1.1.tgz`），**未进入 `market/index.json`**；安装走 GitHub tag + `path:/packages/dsh-brain-capture` 或本地 link。
-- **自用型**：`@caleee/dsh-feedback`（`private: true`），已发布 `0.1.0`（tag `@caleee/dsh-feedback@0.1.0`、GitHub Release + tarball `caleee-dsh-feedback-0.1.0.tgz`），**未进入 `market/index.json`**；安装走 GitHub tag + `path:/packages/dsh-feedback` 或本地 link。
+- **自用型**：`@caleee/dsh-feedback`（`private: true`），已发布 `0.1.0`、`0.1.1`（tag `@caleee/dsh-feedback@0.1.1`、GitHub Release + tarball `caleee-dsh-feedback-0.1.1.tgz`），**未进入 `market/index.json`**；安装走 GitHub tag + `path:/packages/dsh-feedback` 或本地 link。
 - 市场索引：`market/index.json`；安装说明见根 README。
 - 发版自动化：`release.config.json` + `scripts/release.mjs` + `scripts/release/llm.mjs` + `.github/actions/release` + `.github/workflows/release.yml` + `.dsh/skills/dsh-plugin-release`。
 - 仍由维护者/agent 决定并审核版本级别与文案；没有自动 bump 机器人或 changesets；不发布 npm；不自动部署独立市场站点。
