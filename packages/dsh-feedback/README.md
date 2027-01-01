@@ -33,7 +33,7 @@ dsh plugin --profile <profile> list
 
 | 事件 | 行为 |
 |---|---|
-| `tools/result` | 按 `monitors.json` 匹配受监控对象：`skill` 工具参数 `name`（`match.skill`；插件的 `match.runtimeSkills` 优先于同名 skill）、插件/独立工具名（`match.tools`）、MCP（`mcp__<server>__*` → `match.mcp`）、CLI 命令前缀/正则（`match.commands`）。记录证据（工具名、参数摘要、结果摘录、时间、sessionId、cwd）；每个监控对象最多保留 10 条、每会话累计最多 30 条；issue 元数据记录 session id、项目 cwd、时间、DSH 版本（取 DSH_APP_VERSION/DSH_CLIENT_VERSION，缺失显示未知），并检测失败信号（`isError`/`error`/非零退出码/`Traceback`/`Error:`/`FAIL`/`✖`/`command not found`/`ERR_*` 等） |
+| `tools/result` | 按 `monitors.json` 匹配受监控对象：`skill` 工具参数 `name`（`match.skill`；插件的 `match.runtimeSkills` 优先于同名 skill）、插件/独立工具名（`match.tools`）、MCP（`mcp__<server>__*` → `match.mcp`）、CLI 命令前缀/正则（`match.commands`）。记录证据（工具名、参数摘要、结果摘录、时间、sessionId、cwd）；每个监控对象最多保留 10 条、每会话累计最多 30 条；issue 元数据记录 session id、项目 cwd、时间、DSH 版本（取 DSH_APP_VERSION/DSH_CLIENT_VERSION，缺失显示未知），并检测失败信号（`isError`/`error`/非零退出码/`Traceback`/`Error:`/`FAIL`/`✖`/`command not found`/`ERR_*` 等；以及成功结果 JSON 正文里的结构化失败 `{ok:false,error:"…_FAILED/INVALID/EXCEEDED/TIMEOUT…"}`，如 pipeline 的 `REVIEW_MAX_ATTEMPTS_EXCEEDED`） |
 | `agent/turn-stopping` | 若本会话有「受监控对象被使用且 flagged」的候选且未提醒 → 原子创建 marker 后通过 `agent.steer(createUserMessage(...))` 注入一条提醒（`source.kind = "dsh-feedback"`）；每 session 一次 |
 
 ### 监控清单（list）与漂移感知

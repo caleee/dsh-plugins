@@ -24,7 +24,8 @@ import { fileURLToPath } from 'node:url'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import {
   appendToSection, applyPreStep, checkCommitMessage, countAnsweredQuestions, decideAction,
-  extractText, hasApprovalAnswer, isActiveRunStale, normalizeLoadedState, parsePipelineDeclaration,
+  extractText, hasApprovalAnswer, hasOverrideAnswer, isActiveRunStale, nextReviewAttempt,
+  normalizeLoadedState, parsePipelineDeclaration,
   parsePorcelainPaths, reviewAttemptAllowed, runPrecheck, stageGuidance, toolGateDecision, upsertSection,
   userTextFromMessages, validateSubagentReport,
 } from './lib.js'
@@ -467,19 +468,24 @@ async function runReview(ctx, config, agent, state) {
   const baseline = resolveBaseline(state.cwd, baselineLabel)
   const changed = changedFiles(state.cwd, baseline)
   const changedBefore = [...changed]
-  const attempt = Number(state.runs?.review?.attempt ?? 0) + 1
-  if (!reviewAttemptAllowed(attempt, config.reviewMaxAttempts)) {
+  // 上限约束的是「同一工作树状态」的重复审查：工作树自上次审查后发生变化（agent 已修复
+  // findings）则自动开启新一轮（轮次从 1 重计）；否则沿用上一轮计数并受上限约束。
+  const currentFingerprint = worktreeFingerprint(state.cwd, baseline, project)
+  const decision = nextReviewAttempt(state.runs?.review, { maxAttempts: config.reviewMaxAttempts, currentFingerprint })
+  if (!decision.allowed) {
     return {
       ok: false,
       error: 'REVIEW_MAX_ATTEMPTS_EXCEEDED',
-      reason: `审查已运行 ${attempt - 1} 轮（上限 ${config.reviewMaxAttempts}，配置 reviewMaxAttempts 可调），不再自动派发。请把当前 findings 交给用户裁决：把结论记入计划遗留项并由用户明确 override 放行，或提高 reviewMaxAttempts 后重试。`,
-      run: { status: 'failed', attempt: attempt - 1, maxAttempts: config.reviewMaxAttempts },
+      reason: `同一工作树状态已审查 ${decision.attempt} 轮（上限 ${decision.maxAttempts}，配置 reviewMaxAttempts 可调），不再自动重复派发。下一步选一：① 上次审查仍有效（未改工作树）→ 直接 pipeline action="advance" 进入 simplify；② 按 findings 修复后工作树变化，pipeline action="run" 会自动开启新一轮审查；③ 仍要放行：由用户原话 override / 覆盖放行 / 跳过 pipeline 门禁，或提高 reviewMaxAttempts。`,
+      run: { status: 'failed', attempt: decision.attempt, maxAttempts: decision.maxAttempts, cycle: decision.cycle },
     }
   }
+  const attempt = decision.attempt
+  const cycle = decision.cycle
   state.runs = {
     ...(state.runs ?? {}),
     review: {
-      status: 'running', planPath: state.planPath, startedAt, attempt, baseline,
+      status: 'running', planPath: state.planPath, startedAt, attempt, cycle, fingerprint: currentFingerprint, baseline,
       axes: { standards: { status: 'running' }, spec: { status: 'running' } },
     },
   }
@@ -532,7 +538,7 @@ async function runReview(ctx, config, agent, state) {
   if (!allOk) {
     const failed = Object.entries(axes).filter(([, a]) => a.status !== 'succeeded').map(([k]) => k)
     state.runs.review = {
-      ...state.runs.review, status: 'failed', finishedAt,
+      ...state.runs.review, status: 'failed', finishedAt, fingerprint: currentFingerprint, cycle,
       axes: { standards: { ...axes.standards, output: undefined }, spec: { ...axes.spec, output: undefined } },
       error: `未通过的轴：${failed.join('、')}`,
     }
@@ -541,7 +547,7 @@ async function runReview(ctx, config, agent, state) {
       ok: false,
       error: 'REVIEW_RUN_FAILED',
       reason: `双轴审查未全部成功（${failed.join('、')}）。修复后调 pipeline action="run" 重新并行派发 Standards 与 Spec；两轴都成功且写入 ## 审查 后才放行 advance。`,
-      run: { status: 'failed', attempt, axes: { standards: { status: axes.standards.status, error: axes.standards.error }, spec: { status: axes.spec.status, error: axes.spec.error } } },
+      run: { status: 'failed', attempt, cycle, axes: { standards: { status: axes.standards.status, error: axes.standards.error }, spec: { status: axes.spec.status, error: axes.spec.error } } },
     }
   }
 
@@ -574,7 +580,7 @@ async function runReview(ctx, config, agent, state) {
       writeFileSync(reportPath, report)
     } catch (e) {
       state.runs.review = {
-        ...state.runs.review, status: 'failed', finishedAt,
+        ...state.runs.review, status: 'failed', finishedAt, fingerprint: currentFingerprint, cycle,
         error: `审查报告写入失败：${String(e)}`,
         axes: { standards: { status: 'succeeded' }, spec: { status: 'succeeded' } },
       }
@@ -602,7 +608,7 @@ async function runReview(ctx, config, agent, state) {
   if (!state.planPath || !writePlan(state.planPath, upsertSection(latest, '审查', body))) {
     const error = `计划文件写入失败：${state.planPath ?? '(未绑定 planPath)'}`
     state.runs.review = {
-      ...state.runs.review, status: 'failed', finishedAt, error,
+      ...state.runs.review, status: 'failed', finishedAt, fingerprint: currentFingerprint, cycle, error,
       axes: { standards: { status: 'succeeded' }, spec: { status: 'succeeded' } },
     }
     saveState(state, ctx)
@@ -614,7 +620,7 @@ async function runReview(ctx, config, agent, state) {
   }
   state.runs.review = {
     ...state.runs.review, status: 'succeeded', finishedAt, reportPath,
-    fingerprint, baseline, baselineRef: baseline,
+    fingerprint, cycle, baseline, baselineRef: baseline,
     axes: { standards: { status: 'succeeded' }, spec: { status: 'succeeded' } },
     summary: { standards: tailOf(standardsOut, 800), spec: tailOf(specOut, 800) },
     readOnlyEnforced: {
@@ -627,7 +633,7 @@ async function runReview(ctx, config, agent, state) {
   return {
     ok: true,
     run: {
-      status: 'succeeded', attempt, baseline, reportPath,
+      status: 'succeeded', attempt, cycle, baseline, reportPath,
       fingerprint,
       standards: tailOf(standardsOut, 800), spec: tailOf(specOut, 800),
       readOnlyEnforced: {
@@ -990,6 +996,13 @@ export function apply(ctx, rawConfig = {}) {
           if (st.stage === 'plan' && !st.planApproved && hasApprovalAnswer(payload)) {
             st.planApproved = true
             st.history = [...(st.history ?? []), { at: nowIso(), event: 'plan-approved', via: 'ask_user_question' }]
+            changed = true
+          }
+          // A button choice (e.g.「覆盖放行」) is as explicit as typed text; earlier only
+          // lastUserText was checked, so choosing an override option never took effect.
+          if (!st.override && hasOverrideAnswer(payload)) {
+            st.override = { at: nowIso(), reason: 'user override (ask_user_question)', via: 'ask_user_question' }
+            st.history = [...(st.history ?? []), { at: nowIso(), event: 'override', via: 'ask_user_question' }]
             changed = true
           }
         }

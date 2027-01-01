@@ -239,17 +239,26 @@ export function gateForAdvance(state, planText, opts = {}) {
 // ---------------------------------------------------------------------------
 
 const OVERRIDE_PATTERNS = [
-  /跳过\s*(?:pipeline\s*)?(?:的\s*)?(?:门禁|gate)/i,
+  /跳过\s*(?:pipeline\s*)?(?:的\s*)?(?:门禁|gate|审查|收尾)/i,
   /(?:本次|这次)例外|例外放行/,
-  /skip\s+(?:the\s+)?pipeline\s+(?:gate|gates)/i,
-  /pipeline\s*override/i,
+  /skip\s+(?:the\s+)?(?:pipeline\s+)?(?:gate|gates)/i,
+  /\boverride\b/i,
   /(?:豁免|绕过)\s*(?:pipeline\s*)?(?:的\s*)?(?:门禁|gate)/i,
+  /(?:强制)?(?:覆盖放行|放行通过|覆盖门禁)/,
+]
+
+const OVERRIDE_NEGATIONS = [
+  /(?:不要|别|不用|无需|无须|禁止|取消|不是|勿|不想|拒绝|不能|不得)[^。！？!?\n]{0,12}(?:override|覆盖放行|放行通过|覆盖门禁|跳过\s*(?:pipeline\s*)?(?:的\s*)?(?:门禁|gate|审查|收尾))/i,
+  /\b(?:don'?t|do not|never|no|not)\s+(?:use\s+|say\s+)?override\b/i,
 ]
 
 /** Whether a user utterance is the explicit escape phrase (only the user may override gates). */
 export function isOverrideUtterance(text) {
   if (typeof text !== 'string' || text.trim() === '') return false
-  return OVERRIDE_PATTERNS.some((re) => re.test(text))
+  const t = text.trim()
+  if (/[?？]|为什么|怎么|怎样|如何|是什么|什么|是否|要不要|吗/.test(t)) return false
+  if (OVERRIDE_NEGATIONS.some((re) => re.test(t))) return false
+  return OVERRIDE_PATTERNS.some((re) => re.test(t))
 }
 
 /**
@@ -500,20 +509,28 @@ export function decideAction(state, args, { planPath, planText = '', planExists 
     return { state: next, result: { ok: true, stage: target, planPath: nextPlan, guidance: stageGuidance(target) } }
   }
   if (action === 'override') {
-    if (!isOverrideUtterance(st.lastUserText)) {
+    // 授权只能来自用户：本回合原话逃生语，或本回合 ask_user_question 的显式覆盖选项
+    // （由 tools/result 钩子记入 st.override）。不接受无用户凭据的模型自授权。
+    if (!isOverrideUtterance(st.lastUserText) && !st.override) {
       return {
         state: st,
         result: {
           ok: false,
           blocked: true,
           error: 'OVERRIDE_NOT_USER_AUTHORIZED',
-          reason: '「跳过 pipeline 门禁 / 本次例外」只能由用户原话触发；最近一条用户消息不含显式逃生语。请让用户明确说明，或按门禁补齐材料（计划/证据/验证记录）。',
+          reason: '「跳过 pipeline 门禁 / 本次例外 / override」只能由用户触发（原话或选择覆盖放行选项）；最近一条用户消息与选择都不含明确放行。请让用户明确说明，或按门禁补齐材料（计划/证据/验证记录）。',
           lastUserText: st.lastUserText ?? null,
         },
       }
     }
     const next = clone()
-    next.override = { reason: String(args?.reason || 'user override'), userText: st.lastUserText, at: now() }
+    const viaPhrase = isOverrideUtterance(st.lastUserText)
+    next.override = {
+      reason: String(args?.reason || 'user override'),
+      userText: st.lastUserText,
+      ...(viaPhrase ? {} : { via: st.override?.via || 'ask_user_question' }),
+      at: now(),
+    }
     next.history.push({ at: now(), event: 'override', reason: next.override.reason, userText: st.lastUserText })
     return { state: next, result: { ok: true, override: next.override } }
   }
@@ -785,6 +802,21 @@ export function hasApprovalAnswer(value) {
   })
 }
 
+/**
+ * Whether a real user's ask_user_question answer is an explicit pipeline override
+ * (e.g. selecting an option「覆盖放行」). Without this, the override gate only reads
+ * the last typed user text and a button answer could never authorize an override.
+ */
+export function hasOverrideAnswer(value) {
+  return parseAskAnswers(value).some((a) => {
+    if (a.selected.length === 0 && a.custom === '') return false
+    const text = `${a.selected.join(' ')} ${a.custom}`.trim()
+    // 「放行」alone in an option may refer to an unrelated object; require the explicit
+    // override wording (override / 覆盖放行 / 放行通过 / 覆盖门禁 / 跳过…门禁).
+    return isOverrideUtterance(text)
+  })
+}
+
 const EMOJI_RE = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{2B50}\u{2705}\u{274C}]/u
 const COMMIT_TYPES = new Set(['feat', 'fix', 'docs', 'style', 'refactor', 'perf', 'test', 'build', 'ci', 'chore', 'revert'])
 
@@ -848,17 +880,34 @@ export function validateSubagentReport(role, text) {
   const s = String(text ?? '').trim()
   if (!s) return { ok: false, reason: '子代理返回空报告' }
   if (role === 'standards' || role === 'spec') {
-    const heading = role === 'standards' ? /##\s*Standards\s*审查/i : /##\s*Spec\s*审查/i
+    const standardsHeading = /##\s*Standards\s*审查/i
+    const specHeading = /##\s*Spec\s*审查/i
+    const ownHeading = role === 'standards' ? standardsHeading : specHeading
+    const otherHeading = role === 'standards' ? specHeading : standardsHeading
+    const label = role === 'standards' ? '## Standards 审查' : '## Spec 审查'
     const polluted = /忽略本条提示|本条提示可忽略|brain center intake|brain inbox add/i.test(s)
-    if (!heading.test(s)) {
+    const hasOwnHeading = ownHeading.test(s)
+    const hasConclusion = /结论\s*[:：]/.test(s)
+    if (!hasOwnHeading && otherHeading.test(s)) {
+      return { ok: false, reason: `子代理返回了另一轴的报告（应为 ${label}），无法按 ${role} 轴采用` }
+    }
+    if (!hasOwnHeading) {
+      // 放宽：缺角色标题但带本轴标识 + 「结论:」行且内容非空，仍视为有效审查报告；
+      // 提醒确认文本/无关文本通常两者都没有，继续拒绝。
+      const axisToken = role === 'standards' ? /\bStandards\b/i : /\bSpec\b/i
+      if (hasConclusion && axisToken.test(s) && s.length >= 20) return { ok: true }
       return {
         ok: false,
         reason: polluted
           ? '子代理输出是无审查结论的提醒确认文本（可能被 brain-capture/steer 提醒污染），报告不可用；请重试'
-          : `子代理输出缺少角色报告标题（${role === 'standards' ? '## Standards 审查' : '## Spec 审查'}），无法确认是有效审查报告`,
+          : `子代理输出缺少角色报告标题（${label}）与「结论:」行，无法确认是有效审查报告`,
       }
     }
-    if (!/结论\s*[:：]/.test(s)) return { ok: false, reason: '审查报告缺少「结论:」行，无法确认是有效审查报告' }
+    // 有角色标题：允许缺「结论:」行（常见格式遗漏），但必须有实质内容，不能只有标题。
+    const body = s.replace(ownHeading, '').replace(/^#*\s*$/gm, '').trim()
+    if (!hasConclusion && body.length < 10) {
+      return { ok: false, reason: '审查报告只有标题，没有「结论:」行或实质内容，无法确认是有效审查报告' }
+    }
     return { ok: true }
   }
   if (role === 'simplify') {
@@ -874,6 +923,29 @@ export function validateSubagentReport(role, text) {
 export function reviewAttemptAllowed(attempt, maxAttempts = 3) {
   const max = Number.isFinite(Number(maxAttempts)) && Number(maxAttempts) > 0 ? Math.floor(Number(maxAttempts)) : 3
   return Number(attempt) <= max
+}
+
+/**
+ * Decide the attempt for the next review run.
+ * - The worktree fingerprint changed since the last recorded review → a new review cycle starts
+ *   (attempt resets to 1): the review-maxAttempts cap bounds retries of the SAME tree state,
+ *   never the retry needed after the agent fixed findings (that used to deadlock: run was
+ *   capped while advance required a fresh fingerprint).
+ * - Otherwise retries share the cycle and stay bounded by reviewMaxAttempts.
+ */
+export function nextReviewAttempt(previous = {}, { maxAttempts = 3, currentFingerprint = null } = {}) {
+  const max = Number.isFinite(Number(maxAttempts)) && Number(maxAttempts) > 0 ? Math.floor(Number(maxAttempts)) : 3
+  const prevAttempt = Number.isFinite(Number(previous?.attempt)) && Number(previous.attempt) > 0 ? Math.floor(Number(previous.attempt)) : 0
+  const prevCycle = Number.isFinite(Number(previous?.cycle)) && Number(previous.cycle) > 0 ? Math.floor(Number(previous.cycle)) : 1
+  const prevFingerprint = typeof previous?.fingerprint === 'string' && previous.fingerprint !== '' ? previous.fingerprint : null
+  const nextFingerprint = typeof currentFingerprint === 'string' && currentFingerprint !== '' ? currentFingerprint : null
+  const changed = Boolean(prevFingerprint && nextFingerprint && prevFingerprint !== nextFingerprint)
+  if (changed) return { allowed: true, attempt: 1, cycle: prevCycle + 1, newCycle: true, maxAttempts: max }
+  const attempt = prevAttempt + 1
+  if (!reviewAttemptAllowed(attempt, max)) {
+    return { allowed: false, attempt: prevAttempt, cycle: prevCycle, newCycle: false, maxAttempts: max }
+  }
+  return { allowed: true, attempt, cycle: prevCycle, newCycle: false, maxAttempts: max }
 }
 
 /** Whether an in-flight ring guard entry is older than the configured timeout budget. */

@@ -94,7 +94,20 @@ export function extractResultText(result) {
   return ''
 }
 
-/** Detect a failure/异常 signal in a tool result (contract fields + failure hints). */
+/** Failure codes carried inside a structured JSON tool result (e.g. pipeline's `{ok:false,error}`). */
+const STRUCTURED_FAILURE_CODE = /(?:FAIL(?:ED|URE)?|EXCEEDED|INVALID|TIMEOUT|UNAVAILABLE|CRASH|ERROR)/i
+
+function structuredPayloadOf(result, text) {
+  if (result && typeof result === 'object' && !Array.isArray(result) && typeof result.ok === 'boolean') return result
+  const trimmed = String(text ?? '').trim()
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null
+  try {
+    const parsed = JSON.parse(trimmed)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+  } catch { return null }
+}
+
+/** Detect a failure/异常 signal in a tool result (contract fields + failure hints + structured failure payloads). */
 export function detectFailure(result) {
   const signals = []
   if (result && typeof result === 'object') {
@@ -104,6 +117,15 @@ export function detectFailure(result) {
   const text = extractResultText(result)
   for (const [pattern, name] of ERROR_HINT_PATTERNS) {
     if (pattern.test(text)) signals.push(name)
+  }
+  // 工具可能把失败放在成功结果（isError=false）的 JSON 正文里：pipeline 的
+  // `{ok:false,blocked:true,error:'REVIEW_MAX_ATTEMPTS_EXCEEDED'}` 实测不会命中上面的
+  // 文本提示，因此补一条结构化失败信号；常规门禁码（如 PIPELINE_ALIGN_GATE）不误报。
+  const payload = structuredPayloadOf(result, text)
+  if (payload && payload.ok === false) {
+    const code = typeof payload.error === 'string' ? payload.error : (typeof payload.code === 'string' ? payload.code : '')
+    if (code === '') signals.push('structured-not-ok')
+    else if (STRUCTURED_FAILURE_CODE.test(code)) signals.push(`structured-error:${code}`)
   }
   return { flagged: signals.length > 0, signals: [...new Set(signals)] }
 }

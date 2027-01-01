@@ -40,7 +40,7 @@ pipeline **默认不介入日常任务**：插件处于 `idle`，不重置、不
 
 - **生命周期**：显式触发后跨用户回合保持到 `done`；`done` 后下一用户回合回 `idle`；用户说「退出流水线 / 停止 pipeline / 不用走流水线了 / 停止走流水线」→ 回 `idle`（新回合或同回合文本变化都生效）；模型不得自行退出。
 - **续跑**：`pipeline action="start"` 带 `planPath`（按计划痕迹自动定位）或显式 `stage="<环>"`；换 `planPath` 重置审批与运行记录。
-- **逃生阀**：仅当**最近一条用户消息**含显式逃生语（「跳过 pipeline 门禁」「本次例外」「skip pipeline gate」…）时 `pipeline action="override"` 才被接受；下一新用户回合自动清除，不重置 stage。模型不得自行 override。
+- **逃生阀**：仅当**用户**在本回合给出显式放行时 `pipeline action="override"` 才被接受：最近一条用户消息含逃生语（「跳过 pipeline 门禁」「本次例外」「override」「覆盖放行」「放行通过」「跳过审查」…；否定句/疑问句/讨论不算），或用户通过 `ask_user_question` 显式选择了覆盖放行选项；下一新用户回合自动清除，不重置 stage。模型不得自行 override。
 
 ## 六环
 
@@ -78,7 +78,7 @@ pipeline **默认不介入日常任务**：插件处于 `idle`，不重置、不
 
 - **动作**：`advance` 进入本环时，宿主**并行**派发两个独立只读子代理：**Standards**（项目成文规范）与 **Spec**（原始诉求/计划忠实度），互不可见、不合并、不重排；基准取项目声明 `审查基准`（缺省 `HEAD`）。
 - 完成后宿主把两轴结论写入 `## 审查`（同时含 `Standards` 与 `Spec`）；项目声明了 `报告落点` 时同时落盘报告文件。findings 分 P0/P1/P2。
-- **处理**：P0/P1 修复后 `pipeline action="run"` 重审；P2 可处理或明确记入遗留项。
+- **处理**：P0/P1 必须修复后 `pipeline action="run"` 重审（修复后工作树变化会自动开新一期，不再死在同一上限）；P2 不阻塞放行——记入计划遗留项或顺手处理即可，**不必为 P2 重开审查**。若 findings 可接受/仅剩 P2，直接 `advance`（或把 P2 记遗留）；用户明确 override 也可放行。
 - **过期保护**：审查结论绑定工作树指纹；审查通过后若又改代码（计划/报告除外），`advance` 返回 `PIPELINE_REVIEW_STALE`，必须 `run` 重审；仅更新计划/报告或 commit 不会使结论过期。
 - **退出硬门**：两轴子代理成功 + 双轴记录（+ 报告存在）→ `advance` 进入 `finish`（宿主自动运行门禁命令）。
 
@@ -101,7 +101,7 @@ pipeline **默认不介入日常任务**：插件处于 `idle`，不重置、不
 | `run` | 重试/运行当前环的自动工作：simplify 子代理、review 双轴子代理、finish 门禁命令 |
 | `status` | 当前状态、`detectedStage`、`next`、`guidance`、align 门计数、runs、finishGate |
 | `template` | 返回项目声明模板文本（不改状态） |
-| `override {reason}` | 用户显式逃生（校验最近用户原话，落痕；下一新回合清除） |
+| `override {reason}` | 用户显式逃生（校验最近用户原话或本回合 `ask_user_question` 覆盖选项，落痕；下一新回合清除） |
 | `stop` | 活跃态下用户显式退出（校验最近用户原话，回 `idle`）；`idle`/`done` 幂等 |
 
 ## 常见失败

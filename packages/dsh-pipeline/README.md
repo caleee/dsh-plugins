@@ -40,7 +40,7 @@ dsh --profile <profile> --dump-config | grep -n dsh-pipeline
 - 消息**开头**的 `/pipeline`：`/pipeline`、`/pipeline start`、`/pipeline <任务>`（可接空格/冒号/逗号）；
 - 明确祈使口语：`走流水线`、`走 pipeline`、`进入流水线`、`启动流水线`、`开始流水线`、`跑流水线` 等。
 
-纯讨论、疑问句、否定句、非消息开头的 `/pipeline` **不触发**；`idle` 下模型调 `pipeline action="start"` 会被拒（`PIPELINE_NOT_USER_TRIGGERED`）。触发后进入 `align`，状态跨回合保持到 `done`；`done` 后下一用户回合自动回 `idle`。用户说「退出流水线 / 停止 pipeline / 不用走流水线了 / 停止走流水线」立即回 `idle`。逃生阀为**用户原话**「跳过 pipeline 门禁 / 本次例外 …」+ 模型调 `pipeline action="override"`，下一新回合自动清除、不重置 stage。
+纯讨论、疑问句、否定句、非消息开头的 `/pipeline` **不触发**；`idle` 下模型调 `pipeline action="start"` 会被拒（`PIPELINE_NOT_USER_TRIGGERED`）。触发后进入 `align`，状态跨回合保持到 `done`；`done` 后下一用户回合自动回 `idle`。用户说「退出流水线 / 停止 pipeline / 不用走流水线了 / 停止走流水线」立即回 `idle`。逃生阀由**用户**触发：用户原话含显式逃生语（「跳过 pipeline 门禁」「本次例外」「override」「覆盖放行」「放行通过」「跳过审查/收尾」…；否定句/疑问句/讨论不算），或用户在 `ask_user_question` 里显式选择覆盖放行选项，然后模型调 `pipeline action="override"`；下一新回合自动清除、不重置 stage。
 
 ## 六环自动行为
 
@@ -64,7 +64,7 @@ dsh --profile <profile> --dump-config | grep -n dsh-pipeline
 | `run` | 重试/运行当前环自动工作：`simplify` 简化子代理、`review` 双轴子代理、`finish` 门禁命令 |
 | `status` | 当前状态、`detectedStage`、`next`、`guidance`、`alignGate`、`runs`、`finishGate`、项目声明摘要（`project`） |
 | `template` | 返回项目声明模板（不改状态） |
-| `override {reason}` | 仅当最近用户消息含显式逃生语；下一新回合清除 |
+| `override {reason}` | 仅当最近用户消息含显式逃生语，或本回合用户已通过 `ask_user_question` 选择覆盖放行选项；下一新回合清除 |
 | `stop` | 仅当最近用户消息含退出语；回 `idle` |
 
 `advance` 只能进下一环；跳环续跑用 `start`。子代理会话不能操作流水线状态（`SUBAGENT_NOT_ALLOWED`）。
@@ -91,14 +91,14 @@ dsh --profile <profile> --dump-config | grep -n dsh-pipeline
         simplifyTimeoutMs: 900000    # 简化子代理超时，默认 15 分钟
         reviewTimeoutMs: 1200000     # 双轴审查子代理超时，默认 20 分钟
         gateTimeoutMs: 600000        # 收尾门禁命令超时，默认 10 分钟
-        reviewMaxAttempts: 3         # review 自动重审上限（防无界循环），默认 3
+        reviewMaxAttempts: 3         # 同一工作树状态的 review 自动重审上限（防无界循环），默认 3；工作树自上次审查后变化（已修复 findings）会自动开新一期、从 1 重计
         subagentProvider: ""         # 子代理模型 provider；空 = 宿主当前 provider
         subagentModel: ""            # 子代理模型 id（空 = 宿主当前模型；可含 "/"，如 opencode-go/deepseek-v4.1-flash）
 ```
 
 > 这些键由 `apply(ctx, config)` 读取（当前未导出 `Config` schema，不做加载期校验；非法值回退默认）。
 >
-> **防跑飞**：review 子代理报告必须是角色格式（首行 `## Standards 审查` / `## Spec 审查`，含 `- 结论:` 行），否则判该轴失败（不会把提醒确认文本写成报告）；连续重审超过 `reviewMaxAttempts`（默认 3）后 `run` 返回 `REVIEW_MAX_ATTEMPTS_EXCEEDED`，不再派发，由用户裁决（把 findings 记入计划遗留并明确 override，或调高上限）；`stop`/`start` 会清理中断遗留的 in-flight 守卫与 `running` 记录。
+> **防跑飞**：review 子代理报告须是角色格式（`## Standards 审查` / `## Spec 审查`）且有实质内容；缺 `- 结论:` 行不再一票否决（有标题+内容，或无标题但带本轴标识+结论行+足够内容均可），错轴/提醒确认文本/空内容仍拒（不会把提醒确认文本写成报告）。同一工作树状态连续重审超过 `reviewMaxAttempts`（默认 3）后 `run` 返回 `REVIEW_MAX_ATTEMPTS_EXCEEDED`，不再派发；**修复 findings 后工作树指纹变化，`run` 自动开启新一期（attempt 从 1 重计、在新一期上限内）并放行 `advance`**，不再需要调高上限或 override；未改工作树时若上一轮审查仍有效，直接 `advance` 进入 simplify。`stop`/`start` 会清理中断遗留的 in-flight 守卫与 `running` 记录。
 
 ## 版本与发布
 

@@ -148,6 +148,17 @@ test('isOverrideUtterance only matches explicit user escape phrases', () => {
   assert.equal(isOverrideUtterance('跳过pipeline门禁，直接改'), true)
   assert.equal(isOverrideUtterance('本次例外，继续'), true)
   assert.equal(isOverrideUtterance('skip pipeline gate please'), true)
+  // 用户只回 override / 覆盖放行 / 放行通过 / 跳过审查 也算明确放行
+  assert.equal(isOverrideUtterance('override'), true)
+  assert.equal(isOverrideUtterance('Override!'), true)
+  assert.equal(isOverrideUtterance('覆盖放行'), true)
+  assert.equal(isOverrideUtterance('放行通过'), true)
+  assert.equal(isOverrideUtterance('跳过审查'), true)
+  // 否定句、疑问句、讨论不算
+  assert.equal(isOverrideUtterance('不要 override'), false)
+  assert.equal(isOverrideUtterance('别跳过 pipeline 门禁'), false)
+  assert.equal(isOverrideUtterance('override 是什么意思'), false)
+  assert.equal(isOverrideUtterance('能不能 override？'), false)
   assert.equal(isOverrideUtterance('继续'), false)
   assert.equal(isOverrideUtterance('按计划推进'), false)
   assert.equal(isOverrideUtterance(''), false)

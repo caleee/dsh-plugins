@@ -36,7 +36,7 @@ issue（meta 注释 + 证据 JSON）──▶ feedback_start ──▶ 会话日
   - CLI：`bash`/`pwsh` 等工具的 `command`/`cmd` 参数 → `match.commands`（字符串前缀，或 `re:<regex>` 正则）。
 - 命中后记录到该 session 的内存状态（`WeakMap<session, …>`，随 session 回收）：候选 `{ monitor, tool, evidence[], flagged, signals[] }`。
 - 每次命中的证据：`{ at, monitorId, tool, args, result, flagged, signals, sessionId?, cwd? }`（`evidenceFromExec` 从 session 传入 sessionId 与 cwd）；`args` 由关键字段摘要（command/code/file_path/path/pattern/name/url/query 等）组成，`result` 取结果文本块；较大 JSON 结果进入证据前做结构摘要（数组折叠为 `[N items]`、长字符串截断到 120 字符、深层对象折叠；受 `maxEvidenceBytes` 上限约束；非 JSON 仍按原文截断）。每个监控对象最多保留 10 条，每会话累计最多 30 条（`trimSessionEvidence` 纯函数在 `lib.js`，超出按 `at` 淘汰最早证据）。
-- **失败信号**：`result.isError === true`、`result.error !== undefined`，或结果文本命中 `ERROR_HINT_PATTERNS`（Python traceback、行首 `Error:`/`ValueError:` 等、`✖`、`FAIL`、非零 `exit code`、`command not found`、`ENOENT/EACCES/ERR_*`）。
+- **失败信号**：`result.isError === true`、`result.error !== undefined`，或结果文本命中 `ERROR_HINT_PATTERNS`（Python traceback、行首 `Error:`/`ValueError:` 等、`✖`、`FAIL`、非零 `exit code`、`command not found`、`ENOENT/EACCES/ERR_*`）；另解析结构化 JSON 结果（结果对象本身或 `content` 文本 JSON）：`ok === false` 且错误码含 `FAIL/FAILED/FAILURE/EXCEEDED/INVALID/TIMEOUT/UNAVAILABLE/CRASH/ERROR` 时记 `structured-error:<code>`（如 pipeline 的 `REVIEW_RUN_FAILED`、`REVIEW_MAX_ATTEMPTS_EXCEEDED`），无错误码记 `structured-not-ok`；常规门禁拒绝（`PIPELINE_ALIGN_GATE`、`PIPELINE_REVIEW_RUN_REQUIRED` 等）不误报。
 - 证据脱敏（私钥块、`Bearer`/`Basic`、`token/password/secret/api_key/...=...`、`sk-*`/`ghp_*`/`github_pat_*`）并按 `maxEvidenceBytes` 截断；每个候选最多保留最近 10 条。
 - 只匹配实际工具调用参数与结果，不扫描用户/助手聊天正文。
 

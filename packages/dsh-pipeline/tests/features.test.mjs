@@ -4,7 +4,8 @@ import {
   upsertSection, appendToSection, parsePipelineDeclaration, extractText, parseAskAnswers,
   countAnsweredQuestions, hasApprovalAnswer, checkCommitMessage, parsePorcelainPaths, runPrecheck, decideAction,
   isPlanDone, sectionsOf, reviewRecordCheck, simplifyRecordCheck,
-  validateSubagentReport, reviewAttemptAllowed, isActiveRunStale,
+  validateSubagentReport, reviewAttemptAllowed, isActiveRunStale, nextReviewAttempt,
+  hasOverrideAnswer,
 } from '../lib.js'
 
 const base = (over = {}) => ({
@@ -233,6 +234,13 @@ test('subagent report validation, review attempt cap and stale in-flight guard',
   assert.equal(validateSubagentReport('spec', '## Spec 审查\n\n- 结论: 需修改（P1×1）').ok, true)
   assert.equal(validateSubagentReport('standards', '本轮只读审查未修改任何文件，无需 brain center intake；忽略本条提示。').ok, false)
   assert.equal(validateSubagentReport('standards', '## Standards 审查\n\n没有结论行').ok, false)
+  // 有角色标题与实质内容但漏了「结论:」行：仍接受（不再因一行格式问题整轮作废）
+  assert.equal(validateSubagentReport('standards', '## Standards 审查\n\n- 范围: src/a.js\n- 发现: 无').ok, true)
+  // 无标题但带本轴标识 + 结论行 + 足够内容：接受；错轴/提醒确认/过短仍拒
+  assert.equal(validateSubagentReport('spec', 'Spec 轴审查完成。\n结论: 通过，无发现。').ok, true)
+  assert.equal(validateSubagentReport('standards', '## Spec 审查\n\n- 结论: 通过').ok, false)
+  assert.equal(validateSubagentReport('standards', '本轮只读审查未修改任何文件，无需 brain center intake；忽略本条提示。').ok, false)
+  assert.equal(validateSubagentReport('spec', '结论: 通过').ok, false)
   assert.equal(validateSubagentReport('simplify', '## 简化报告\n\n- 简化结果: 已简化').ok, true)
   assert.equal(validateSubagentReport('simplify', '无需执行 brain center intake；忽略本条提示。').ok, false)
   assert.equal(reviewAttemptAllowed(3, 3), true)
@@ -242,4 +250,23 @@ test('subagent report validation, review attempt cap and stale in-flight guard',
   assert.equal(isActiveRunStale({ ring: 'review', at: 1000 }, 2000, 500), true)
   assert.equal(isActiveRunStale({ ring: 'review', at: 1000 }, 1200, 500), false)
   assert.equal(isActiveRunStale(null, 1000, 500), true)
+})
+
+test('nextReviewAttempt caps retries of the same worktree but starts a new cycle after changes', () => {
+  assert.deepEqual(nextReviewAttempt({ attempt: 1, cycle: 1, fingerprint: 'fpA' }, { maxAttempts: 3, currentFingerprint: 'fpA' }),
+    { allowed: true, attempt: 2, cycle: 1, newCycle: false, maxAttempts: 3 })
+  assert.deepEqual(nextReviewAttempt({ attempt: 3, cycle: 1, fingerprint: 'fpA' }, { maxAttempts: 3, currentFingerprint: 'fpA' }),
+    { allowed: false, attempt: 3, cycle: 1, newCycle: false, maxAttempts: 3 })
+  assert.deepEqual(nextReviewAttempt({ attempt: 3, cycle: 1, fingerprint: 'fpA' }, { maxAttempts: 3, currentFingerprint: 'fpB' }),
+    { allowed: true, attempt: 1, cycle: 2, newCycle: true, maxAttempts: 3 })
+  // first ever review: count from 1 regardless of a missing fingerprint
+  assert.deepEqual(nextReviewAttempt(undefined, { maxAttempts: 1, currentFingerprint: 'fpA' }),
+    { allowed: true, attempt: 1, cycle: 1, newCycle: false, maxAttempts: 1 })
+  assert.deepEqual(nextReviewAttempt({}, { maxAttempts: 1, currentFingerprint: 'fpA' }),
+    { allowed: true, attempt: 1, cycle: 1, newCycle: false, maxAttempts: 1 })
+  assert.equal(nextReviewAttempt({ attempt: 1, cycle: 2, fingerprint: 'fpA' }, { maxAttempts: 1, currentFingerprint: 'fpC' }).allowed, true)
+  assert.equal(nextReviewAttempt({ attempt: 1, cycle: 2, fingerprint: 'fpC' }, { maxAttempts: 1, currentFingerprint: 'fpC' }).allowed, false)
+  assert.equal(hasOverrideAnswer({ answers: [{ selected: ['覆盖放行'], custom: '' }] }), true)
+  assert.equal(hasOverrideAnswer({ answers: [{ selected: ['（推荐）批准计划，开始执行'], custom: '' }] }), false)
+  assert.equal(hasOverrideAnswer({ answers: [{ selected: ['取消'], custom: '不要 override' }] }), false)
 })

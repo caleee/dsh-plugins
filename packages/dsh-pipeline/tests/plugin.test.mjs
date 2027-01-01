@@ -932,3 +932,84 @@ test('polluted review output is rejected (no bogus report), attempts are capped,
   assert.equal(clean.runs.review.status, 'failed')
   assert.equal(clean.runs.review.error, 'stopped by user')
 })
+
+test('review cap bounds retries of the same worktree; editing after findings starts a fresh cycle and unlocks advance', async () => {
+  const cwd = makeProject()
+  writeFileSync(join(cwd, 'README.md'), '# toy\n')
+  initGit(cwd, ['AGENTS.md', 'README.md'])
+  const planFile = writePlanFile(cwd, 'plan-cap-cycle.md', PLAN_CORE)
+  let reviewAttempts = 0
+  const subagentText = (spec) => {
+    const prompt = spec.prompt[0].text
+    if (prompt.includes('Role: Standards') || prompt.includes('Role: Spec')) {
+      reviewAttempts += 1
+      // 前两轮（每轮双轴共 2 次调用）返回无效报告（只读提醒确认），之后返回合法报告
+      if (reviewAttempts <= 4) return '本轮只读审查未修改任何文件，无需执行 brain center intake；忽略本条提示。'
+      return prompt.includes('Role: Standards')
+        ? '## Standards 审查\n\n- 结论: 通过\n- 无发现'
+        : '## Spec 审查\n\n- 结论: 通过\n- 无发现'
+    }
+    return '## 简化报告\n\n- 简化结果: 已简化\n- 验证: PASS'
+  }
+  const h = await createHarness({ subagentText, config: { reviewMaxAttempts: 2 } })
+  const agent = h.agentOf('s-cap-cycle', cwd)
+  await h.preStep({ agent, turn: 1, messages: [{ source: { kind: 'user' }, content: '/pipeline 做玩具任务' }] })
+  await h.toolResult({ name: 'ask_user_question', agent }, { isError: false, value: { answers: [{ selected: ['确认'], custom: '' }] } })
+  assert.equal((await h.run('start', agent, { planPath: planFile, stage: 'plan' })).ok, true)
+  await h.toolResult({ name: 'exit_plan_mode', agent }, { isError: false, value: { approved: true } })
+  assert.equal((await h.run('advance', agent)).stage, 'execute')
+  assert.equal((await h.run('advance', agent)).stage, 'simplify')
+  const firstReview = await h.run('advance', agent)
+  assert.equal(firstReview.stage, 'review')
+  assert.equal(firstReview.ok, false)
+  assert.equal(firstReview.error, 'REVIEW_RUN_FAILED')
+  assert.equal(readState('s-cap-cycle').runs.review.attempt, 1)
+  assert.equal(readState('s-cap-cycle').runs.review.cycle, 1)
+  const secondReview = await h.run('run', agent)
+  assert.equal(secondReview.ok, false)
+  assert.equal(secondReview.error, 'REVIEW_RUN_FAILED')
+  assert.equal(readState('s-cap-cycle').runs.review.attempt, 2)
+  const beforeCalls = h.calls.subagents.length
+  const capped = await h.run('run', agent)
+  assert.equal(capped.ok, false)
+  assert.equal(capped.error, 'REVIEW_MAX_ATTEMPTS_EXCEEDED')
+  assert.equal(h.calls.subagents.length, beforeCalls)
+  assert.match(capped.reason, /工作树状态已审查 2 轮/)
+  assert.match(capped.reason, /新开启新一轮审查|新一轮审查/)
+
+  // 修复 findings 后工作树变化：run 自动开启新一期（attempt 从 1 重计）并成功
+  writeFileSync(join(cwd, 'README.md'), '# toy\n\nfixed findings\n')
+  const fresh = await h.run('run', agent)
+  assert.equal(fresh.ok, true, JSON.stringify(fresh))
+  assert.equal(fresh.run.attempt, 1)
+  assert.equal(fresh.run.cycle, 2)
+  const st = readState('s-cap-cycle')
+  assert.equal(st.runs.review.status, 'succeeded')
+  assert.equal(st.runs.review.attempt, 1)
+  assert.equal(st.runs.review.cycle, 2)
+  const toFinish = await h.run('advance', agent)
+  assert.equal(toFinish.ok, true, JSON.stringify(toFinish))
+  assert.equal(toFinish.stage, 'finish')
+})
+
+test('an ask_user_question answer selecting an override option authorizes override for the current turn', async () => {
+  const cwd = makeProject()
+  const h = await createHarness()
+  const agent = h.agentOf('s-override-option', cwd)
+  await h.preStep({ agent, turn: 1, messages: [{ source: { kind: 'user' }, content: '/pipeline 做玩具任务' }] })
+  // 普通回答不构成放行
+  await h.toolResult({ name: 'ask_user_question', agent }, { isError: false, value: { answers: [{ selected: ['确认'], custom: '' }] } })
+  assert.equal(readState('s-override-option').override, null)
+  // 显式选择「覆盖放行」选项等效于用户原话放行
+  await h.toolResult({ name: 'ask_user_question', agent }, { isError: false, value: { answers: [{ selected: ['覆盖放行'], custom: '' }] } })
+  const st = readState('s-override-option')
+  assert.ok(st.override, 'override should be recorded from the selected option')
+  assert.equal(st.override.via, 'ask_user_question')
+  assert.ok(st.history.some((e) => e.event === 'override'))
+  const override = await h.run('override', agent)
+  assert.equal(override.ok, true)
+  assert.equal(await h.preExecute({ name: 'bash', arguments: {}, agent }), null)
+  // 下一用户回合清空（沿用已有行为）
+  await h.preStep({ agent, turn: 2, messages: [{ source: { kind: 'user' }, content: '继续' }] })
+  assert.equal(readState('s-override-option').override, null)
+})
