@@ -1,6 +1,6 @@
 {
   "name": "@caleee/dsh-repo-guard",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "DeepSeek Harness market plugin for repo governance: nested big/small-repo dual-git snapshots and read-only external reference repositories — one repo_guard tool, one repo-guard CLI, an embedded repo-guard skill, a pre-write guard and a turn-end snapshot reminder.",
   "type": "module",
   "license": "Apache-2.0",

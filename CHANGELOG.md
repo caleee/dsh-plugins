@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-repo-guard@0.1.0] - 2027-01-01
+
 ### Added
 
 - 新增市场型插件 `@caleee/dsh-repo-guard`：把自研 `nested-repos` 与 `ext-repo-guard` 合并为一个自包含插件。统一新命名（`.repo-guard.toml`、`REPO_GUARD_ROOT`、`.repo-guard/`、`repo-guard` CLI / `repo_guard` 工具 / runtime skill `repo-guard`），不兼容旧名；保留两域全部功能与判据（`snapshot`/`status`/`pin`/`update`/`prune`/`lock`/`unlock`/`copy`，Node ESM + 标准库 + `git` 重实现，零本机依赖）。
