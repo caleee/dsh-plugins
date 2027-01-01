@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Repo Guard — 嵌套仓双轨与外部只读仓治理",
+    "description": "一个插件管两类仓库治理：大仓/小仓双轨 Git 快照（repo-guard snapshot）与外部只读参考仓（status / pin / update / prune / lock / unlock / copy）。按项目开关启用（默认全关，仅启用的项目加载任何能力；在插件设置页的「项目开关」面板直接勾选工作区）：内置 repo_guard 工具、repo-guard CLI、skill repo-guard、写已锁定外部仓的 pre-execute 硬门，以及小仓提交后回合结束提醒补大仓快照。",
+    "detail": "docs/DETAIL.md"
+  }
+}

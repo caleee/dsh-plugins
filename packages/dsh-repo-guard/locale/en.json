@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Repo Guard — nested repos & read-only external repos",
+    "description": "One plugin for two repo-governance jobs: big/small nested-repo dual-git snapshots (repo-guard snapshot) and read-only external reference repositories (status / pin / update / prune / lock / unlock / copy). Opt-in per project via a project switch in plugin settings (off by default; only enabled projects load anything): repo_guard tool, repo-guard CLI, bundled repo-guard skill, a pre-write guard that denies writes into locked external trees, and a turn-end reminder to complete the big-repo snapshot after a small-repo commit.",
+    "detail": "docs/DETAIL.md"
+  }
+}

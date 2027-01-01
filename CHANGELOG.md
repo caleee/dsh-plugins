@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增市场型插件 `@caleee/dsh-repo-guard`：把自研 `nested-repos` 与 `ext-repo-guard` 合并为一个自包含插件。统一新命名（`.repo-guard.toml`、`REPO_GUARD_ROOT`、`.repo-guard/`、`repo-guard` CLI / `repo_guard` 工具 / runtime skill `repo-guard`），不兼容旧名；保留两域全部功能与判据（`snapshot`/`status`/`pin`/`update`/`prune`/`lock`/`unlock`/`copy`，Node ESM + 标准库 + `git` 重实现，零本机依赖）。
+- 插件托管：`skill/SKILL.md` 随包注册为 runtime skill；`tools/pre-execute` 拒绝向已锁定外部仓树写入的路径类写工具（提示 `copy` / `unlock`）；`tools/result` + `agent/turn-stopping` 在本轮小仓提交后快照仍待同步时提醒补快照；含两段 `AGENTS.md` 常驻声明模板与迁移映射。
+- 项目开关：`enabledProjects` 默认空（所有项目完全静默：不暴露工具、不出现 skill、守卫不拦截、无快照提醒）；仅启用项目及其子目录加载全部能力，配置为 volatile，GUI 插件设置页勾选工作区即保存并即时生效。
+- 附带 `bin/repo-guard` CLI、README、`docs/DETAIL.md`、locale（en/zh）、icon、LICENSE 与 lib/plugin 测试。
+
 ## [@caleee/dsh-feedback@0.1.2] - 2027-01-01
 
 ### Fixed

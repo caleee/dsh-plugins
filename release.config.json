@@ -45,6 +45,12 @@
             "en": "Pipeline",
             "zh": "流水线"
           }
+        },
+        "repo-guard": {
+          "title": {
+            "en": "Repo Guard",
+            "zh": "仓治理"
+          }
         }
       }
     },
@@ -54,6 +60,12 @@
         "category": "workflow",
         "labels": [
           "pipeline"
+        ]
+      },
+      "@caleee/dsh-repo-guard": {
+        "category": "workflow",
+        "labels": [
+          "repo-guard"
         ]
       }
     }

@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-repo-guard
+      name: '@caleee/dsh-repo-guard'
