@@ -151,11 +151,11 @@ issue（meta 注释 + 证据 JSON）──▶ feedback_start ──▶ 会话日
 ## 安装与升级
 
 ```sh
-# 当前（0.0.0 未发布开发版）
-dsh plugin --profile <profile> add link:$PWD/packages/dsh-feedback
+# 当前已发布（0.1.0）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-feedback@0.1.0&path:/packages/dsh-feedback"
 
-# 发布后固定 GitHub tag
-dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-feedback@<version>&path:/packages/dsh-feedback"
+# 或本地 link（开发）
+dsh plugin --profile <profile> add link:$PWD/packages/dsh-feedback
 
 dsh plugin --profile <profile> remove @caleee/dsh-feedback
 ```

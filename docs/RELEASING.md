@@ -116,6 +116,8 @@
 CI：`pnpm test`（包测试 + 发布脚本单测）、`pnpm pack:check`（所有包 `npm pack --dry-run`）、`pnpm release:check`；`actions/checkout` 用 `fetch-depth: 0` 以读取全部 tag/历史。
 Action 自检：`release.yml` 的 composite action 在发布前运行 `pnpm test`、`pnpm pack:check`、`pnpm release:check`，发布后脚本再跑 `release:check --strict`；用 `GITHUB_TOKEN` 推送的 bot 提交不会再触发 `ci.yml`（GitHub 防递归规则），因此发布 workflow 的自检即发布门禁。
 
+> **发布顺序提示**：`--strict` 要求仓库内所有插件的当前版本都已发布；新建插件在首次发布前处于 `0.0.0`（无 tag），此时发布其他插件会通过发布本身但在末尾 strict 校验处失败。请**先发布新插件的首个版本**，再发布其他插件（2027-01-01 发布 0.2.3 时遇到过此顺序问题）。
+
 ## 6. 失败恢复与回滚
 
 - 发布前（plan/审核/`dry-run`/pre-release checks）失败：无任何提交，修正后重跑。
@@ -128,11 +130,11 @@ Action 自检：`release.yml` 的 composite action 在发布前运行 `pnpm test
 - **回滚**：安装旧 tag/commit：`dsh plugin --profile <profile> remove <package>` → `add "github:caleee/dsh-plugins#<old-tag>&path:/packages/<dir>"` → 重启宿主；市场历史版本保留在 `versions[]`（市场型），客户端可安装任一精确版本（当前市场的版本选择以客户端为准）。
 - 历史：v0.2.0 是首次发布（tag `v0.2.0`、Release v0.2.0）；从 v0.2.1 起使用 canonical tag `<package>@<version>` 与 `## [<package>@<version>]` CHANGELOG 标题。
 
-## 7. 当前状态（2026-12-31）
+## 7. 当前状态（2027-01-01）
 
-- **市场型**：`@caleee/dsh-pipeline`，已发布 `0.2.0`（legacy tag `v0.2.0`）、`0.2.1`、`0.2.2`（canonical tag `@caleee/dsh-pipeline@0.2.2`；见 Release 与市场索引）。
-- **自用型**：`@caleee/dsh-brain-capture`（`private: true`），迁移自 brain 仓并完成正规化；已发布 `0.1.0`（tag `@caleee/dsh-brain-capture@0.1.0`、GitHub Release + tarball `caleee-dsh-brain-capture-0.1.0.tgz`），**未进入 `market/index.json`**；安装走 GitHub tag + `path:/packages/dsh-brain-capture` 或本地 link。
-- **自用型（开发版）**：`@caleee/dsh-feedback`（`private: true`），当前 `0.0.0` 未发布、未进入 `market/index.json`、无 tag/Release；已用本地 link 安装到 `desktop`（dshp）供验证。首版发布用 `--bump minor` 得 `0.1.0`。
+- **市场型**：`@caleee/dsh-pipeline`，已发布 `0.2.0`（legacy tag `v0.2.0`）、`0.2.1`、`0.2.2`、`0.2.3`（canonical tag `@caleee/dsh-pipeline@0.2.3`；见 Release 与市场索引）。
+- **自用型**：`@caleee/dsh-brain-capture`（`private: true`），迁移自 brain 仓并完成正规化；已发布 `0.1.0`、`0.1.1`（tag `@caleee/dsh-brain-capture@0.1.1`、GitHub Release + tarball `caleee-dsh-brain-capture-0.1.1.tgz`），**未进入 `market/index.json`**；安装走 GitHub tag + `path:/packages/dsh-brain-capture` 或本地 link。
+- **自用型**：`@caleee/dsh-feedback`（`private: true`），已发布 `0.1.0`（tag `@caleee/dsh-feedback@0.1.0`、GitHub Release + tarball `caleee-dsh-feedback-0.1.0.tgz`），**未进入 `market/index.json`**；安装走 GitHub tag + `path:/packages/dsh-feedback` 或本地 link。
 - 市场索引：`market/index.json`；安装说明见根 README。
 - 发版自动化：`release.config.json` + `scripts/release.mjs` + `scripts/release/llm.mjs` + `.github/actions/release` + `.github/workflows/release.yml` + `.dsh/skills/dsh-plugin-release`。
 - 仍由维护者/agent 决定并审核版本级别与文案；没有自动 bump 机器人或 changesets；不发布 npm；不自动部署独立市场站点。

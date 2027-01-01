@@ -25,19 +25,21 @@
 
 ```sh
 # 市场型：从 GitHub 仓库（推荐：固定 release tag；最新见 Releases）
-dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-pipeline@0.2.2&path:/packages/dsh-pipeline"
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-pipeline@0.2.3&path:/packages/dsh-pipeline"
 # 或固定 commit（<commit-sha> 取 main / tag 对应提交；最严格可复现）
 dsh plugin --profile <profile> add "github:caleee/dsh-plugins#<commit-sha>&path:/packages/dsh-pipeline"
 
 # 或跟踪 main（不固定版本，升级方便；按需选）
 dsh plugin --profile <profile> add "github:caleee/dsh-plugins#main&path:/packages/dsh-pipeline"
 
-# 自用型：从 GitHub 固定 release tag（当前 0.1.0；进不了市场，不影响安装）
-dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-brain-capture@0.1.0&path:/packages/dsh-brain-capture"
+# 自用型：从 GitHub 固定 release tag（当前 0.1.1；进不了市场，不影响安装）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-brain-capture@0.1.1&path:/packages/dsh-brain-capture"
 # 或本地 link（开发）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-brain-capture
 
-# 自用型 @caleee/dsh-feedback（当前 0.0.0 未发布开发版，本地 link）
+# 自用型 @caleee/dsh-feedback（当前 0.1.0；自用型，不进市场）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-feedback@0.1.0&path:/packages/dsh-feedback"
+# 或本地 link（开发）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-feedback
 
 # 从本地检出（开发；市场型同样可用）
@@ -77,7 +79,7 @@ pnpm release:check    # 版本/CHANGELOG/tag/市场索引一致性（--strict �
 - **语义化版本**：版本真源是各插件 `packages/<dir>/package.json` 的 `version`；`engines.dsh` 是 DSH 兼容范围（不是插件版本）。当前版本见 [CHANGELOG.md](CHANGELOG.md)。
 - **Tag / Release（两类都有）**：每个发布版本对应 annotated tag `<package>@<version>`（历史 `0.2.0` 保留 `v0.2.0`）与 GitHub Release（含 `npm pack` 的 tarball 附件；**不发 npm 包**）。安装时建议 pin tag 或 commit sha：
   ```sh
-  dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-pipeline@0.2.2&path:/packages/dsh-pipeline"
+  dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-pipeline@0.2.3&path:/packages/dsh-pipeline"
   ```
 - **插件市场（仅市场型）**：`market/index.json` 是 DSH 插件市场 format 1 索引（Git source、内联 icon、GitHub-only）。在 DSH 插件市场（experimental）启用 Custom plugin indexes 后添加：
   ```text

@@ -10,13 +10,12 @@ DeepSeek Harness（DSH）的**反馈线索钩子插件**：当自研 agent 辅�
 
 ## 安装（GitHub 分发，不发 npm 包）
 
-当前为未发布开发版 `0.0.0`，用本地 link 安装：
+当前已发布 `0.1.0`（自用型，不进市场），从 GitHub tag 安装：
 
 ```sh
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-feedback@0.1.0&path:/packages/dsh-feedback"
+# 或本地 link（开发）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-feedback
-
-# 首版发布后也可固定 GitHub tag：
-# dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-feedback@<version>&path:/packages/dsh-feedback"
 
 # 移除
 dsh plugin --profile <profile> remove @caleee/dsh-feedback
@@ -114,7 +113,7 @@ pnpm --filter @caleee/dsh-feedback test
 
 ## 版本与发布（自用型）
 
-本包遵循本仓统一的 SemVer / CHANGELOG / tag / GitHub Release 流程，唯一区别是 **`private: true` 不写 `market/index.json`**。当前为 `0.0.0` 未发布开发版，后续发布按 `docs/RELEASING.md` 与 `dsh-plugin-release` skill 执行（须用户明确点名才 push/tag/Release）。详见 [`docs/DETAIL.md`](docs/DETAIL.md)。
+本包遵循本仓统一的 SemVer / CHANGELOG / tag / GitHub Release 流程，唯一区别是 **`private: true` 不写 `market/index.json`**。当前已发布 `0.1.0`，后续版本按 `docs/RELEASING.md` 与 `dsh-plugin-release` skill 执行（须用户明确点名才 push/tag/Release）。详见 [`docs/DETAIL.md`](docs/DETAIL.md)。
 
 ## License
 
