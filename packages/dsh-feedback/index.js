@@ -28,6 +28,7 @@ import {
   expandHome, markerFileName, matchMonitor, mergeMonitors, monitorsFromPackages, monitorsFromSkillsJson,
   normalizeEvidence, parseIssueBody, parseIssueRef, parseSessionLog, renderInvestigationBrief,
   renderIssueBody, renderIssueTitle, reminderText, driftReminderText, resolveOptions, submissionGate, summarizeDrift,
+  trimSessionEvidence,
 } from './lib.js'
 
 export const name = 'dsh-feedback'
@@ -35,7 +36,6 @@ export const name = 'dsh-feedback'
 const PACKAGE_DIR = dirname(fileURLToPath(import.meta.url))
 const MONITORS_FILE = join(PACKAGE_DIR, 'monitors.json')
 const SKILL_FILE = join(PACKAGE_DIR, 'skill', 'SKILL.md')
-const MAX_SESSION_EVIDENCE = 30
 
 function loadBaseline(warn) {
   try {
@@ -297,8 +297,7 @@ export function apply(ctx, config = {}) {
       }
       hit.tool = typeof exec?.name === 'string' ? exec.name : hit.tool
       hit.evidence.push(evidence)
-      if (hit.evidence.length > 10) hit.evidence.shift()
-      trimSessionEvidence(current)
+      trimSessionEvidence(current.hits)
       if (evidence.flagged) {
         hit.flagged = true
         for (const signal of evidence.signals) if (!hit.signals.includes(signal)) hit.signals.push(signal)
@@ -307,23 +306,6 @@ export function apply(ctx, config = {}) {
       warn(`tools/result failed: ${String(err)}`)
     }
   })
-
-  // Session-wide evidence cap: per-monitor 10 is bounded further to 30 across all
-  // monitored objects, evicting the oldest entry first.
-  const trimSessionEvidence = (current) => {
-    let total = 0
-    for (const hit of current.hits.values()) total += hit.evidence.length
-    while (total > MAX_SESSION_EVIDENCE) {
-      let oldest = null
-      for (const hit of current.hits.values()) {
-        if (!hit.evidence.length) continue
-        if (!oldest || (hit.evidence[0].at ?? '') < (oldest[0].at ?? '')) oldest = hit.evidence
-      }
-      if (!oldest) break
-      oldest.shift()
-      total -= 1
-    }
-  }
 
   ctx.on('agent/turn-stopping', async ({ agent } = {}) => {
     try {

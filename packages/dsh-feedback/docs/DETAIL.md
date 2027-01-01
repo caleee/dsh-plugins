@@ -35,7 +35,7 @@ issue（meta 注释 + 证据 JSON）──▶ feedback_start ──▶ 会话日
   - MCP：工具名 `mcp__<server>__<tool>` → `match.mcp`（字符串或数组）。
   - CLI：`bash`/`pwsh` 等工具的 `command`/`cmd` 参数 → `match.commands`（字符串前缀，或 `re:<regex>` 正则）。
 - 命中后记录到该 session 的内存状态（`WeakMap<session, …>`，随 session 回收）：候选 `{ monitor, tool, evidence[], flagged, signals[] }`。
-- 每次命中的证据：`{ at, monitorId, tool, args, result, flagged, signals, sessionId?, cwd? }`（`evidenceFromExec` 从 session 传入 sessionId 与 cwd）；`args` 由关键字段摘要（command/code/file_path/path/pattern/name/url/query 等）组成，`result` 取结果文本块。每个监控对象最多保留 10 条，每会话累计最多 30 条（超出淘汰最早证据）。
+- 每次命中的证据：`{ at, monitorId, tool, args, result, flagged, signals, sessionId?, cwd? }`（`evidenceFromExec` 从 session 传入 sessionId 与 cwd）；`args` 由关键字段摘要（command/code/file_path/path/pattern/name/url/query 等）组成，`result` 取结果文本块；较大 JSON 结果进入证据前做结构摘要（数组折叠为 `[N items]`、长字符串截断到 120 字符、深层对象折叠；受 `maxEvidenceBytes` 上限约束；非 JSON 仍按原文截断）。每个监控对象最多保留 10 条，每会话累计最多 30 条（`trimSessionEvidence` 纯函数在 `lib.js`，超出按 `at` 淘汰最早证据）。
 - **失败信号**：`result.isError === true`、`result.error !== undefined`，或结果文本命中 `ERROR_HINT_PATTERNS`（Python traceback、行首 `Error:`/`ValueError:` 等、`✖`、`FAIL`、非零 `exit code`、`command not found`、`ENOENT/EACCES/ERR_*`）。
 - 证据脱敏（私钥块、`Bearer`/`Basic`、`token/password/secret/api_key/...=...`、`sk-*`/`ghp_*`/`github_pat_*`）并按 `maxEvidenceBytes` 截断；每个候选最多保留最近 10 条。
 - 只匹配实际工具调用参数与结果，不扫描用户/助手聊天正文。
@@ -126,7 +126,7 @@ issue（meta 注释 + 证据 JSON）──▶ feedback_start ──▶ 会话日
 |---|---|---|---|
 | `repos` | — | `DEFAULT_REPOS`（`~/Documents/repository/skills`、`~/Documents/repository/dsh-plugins`） | 按仓合并覆盖 `{ path, source }`：只覆盖给出的字段并保留默认/基线 `source`；未知/缺失 source 记 `notes` 并 warn |
 | `stateDir` | `DSH_HOME`（默认 `~/.dsh`） | `~/.dsh/feedback` | 本地 override 目录（`monitors.local.json`） |
-| `sessionRoot` | — | `~/.dsh/sessions` | 会话日志根目录 |
+| `sessionRoot` | `DSH_HOME`（缺省 `~/.dsh`） | `$DSH_HOME/sessions`（缺省 `~/.dsh/sessions`） | 会话日志根目录 |
 | `ghBin` | — | `gh` | gh 可执行文件 |
 | `monitors` | — | `[]` | 追加/覆盖清单条目 |
 | `cacheDir` | `XDG_CACHE_HOME` | `~/.cache` | marker 父目录（实际 `dsh-feedback/`） |

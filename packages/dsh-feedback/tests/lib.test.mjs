@@ -6,6 +6,7 @@ import {
   monitorsFromPackages, monitorsFromSkillsJson, normalizeEvidence, parseIssueBody, parseIssueRef,
   parseSessionLog, redactText, reminderText, driftReminderText, renderInvestigationBrief,
   renderIssueBody, renderIssueTitle, resolveOptions, submissionGate, summarizeArgs, summarizeDrift,
+  summarizeEvidenceResult, trimSessionEvidence,
 } from '../lib.js'
 
 test('default repo config and value levels', () => {
@@ -242,4 +243,38 @@ test('config helpers: expandHome, resolveOptions and summarizeDrift', () => {
   assert.equal(opts.ghBin, 'ghx')
   assert.equal(opts.maxEvidenceBytes, 2048)
   assert.deepEqual(summarizeDrift({ added: [{ id: 'a', name: 'A', repo: 'r' }], removed: [] }), { added: [{ id: 'a', name: 'A', repo: 'r' }], removed: [] })
+})
+
+test('summarizeEvidenceResult compacts large JSON results and keeps small ones intact', () => {
+  const big = JSON.stringify({ ok: true, monitors: Array.from({ length: 19 }, (_, i) => ({ id: `skill:s${i}`, name: `s${i}` })), drift: { added: [], removed: [] }, notes: [] })
+  const summary = summarizeEvidenceResult(big, 2048)
+  assert.ok(summary.length < 200, `expected compact summary, got ${summary.length}`)
+  assert.match(summary, /"ok":true/)
+  assert.match(summary, /"monitors":"\[19 items\]"/)
+  assert.equal(summarizeEvidenceResult('{"ok":true}', 2048), '{"ok":true}')
+  const long = summarizeEvidenceResult('x'.repeat(5000), 100)
+  assert.match(long, /truncated/)
+  assert.doesNotMatch(long, /x{200}/)
+  const secret = summarizeEvidenceResult(JSON.stringify({ ok: false, token: 'plain-secret-value', detail: 'y'.repeat(600) }), 2048)
+  assert.doesNotMatch(secret, /plain-secret-value/)
+})
+
+test('trimSessionEvidence enforces per-monitor and session caps and evicts oldest', () => {
+  const mk = (prefix, minute, count) => Array.from({ length: count }, (_, i) => ({ at: `2027-01-01T00:${String(minute).padStart(2, '0')}:${String(i).padStart(2, '0')}Z`, tool: prefix }))
+  const hits = new Map([
+    ['a', { evidence: mk('a', 0, 12) }],
+    ['b', { evidence: mk('b', 1, 10) }],
+    ['c', { evidence: mk('c', 2, 10) }],
+    ['d', { evidence: mk('d', 3, 10) }],
+  ])
+  const total = trimSessionEvidence(hits)
+  assert.equal(total, 30)
+  assert.equal(hits.get('a').evidence.length, 0)
+  assert.deepEqual(['b', 'c', 'd'].map((k) => hits.get(k).evidence.length), [10, 10, 10])
+  assert.equal(hits.get('b').evidence[0].at, '2027-01-01T00:01:00Z')
+  const single = new Map([['x', { evidence: mk('x', 0, 15) }]])
+  assert.equal(trimSessionEvidence(single), 10)
+  assert.equal(single.get('x').evidence.length, 10)
+  assert.equal(single.get('x').evidence[0].at, '2027-01-01T00:00:05Z')
+  assert.deepEqual(trimSessionEvidence(new Map()), 0)
 })

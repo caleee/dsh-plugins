@@ -555,3 +555,17 @@ test('a path-only repo config keeps the default declaration source and still det
   assert.ok(out.drift.added.some((m) => m.id === 'skill:path-only-skill'))
   assert.equal(out.notes.some((n) => /source/.test(n)), false)
 })
+
+test('large JSON tool results are compacted in captured evidence', async (t) => {
+  const gh = (args) => (args[0] === 'issue' && args[1] === 'list' ? { ok: true, stdout: '[]' } : { ok: false, error: 'unexpected' })
+  const h = createHarness({ gh })
+  t.after(h.cleanup)
+  const big = JSON.stringify({ ok: true, monitors: Array.from({ length: 19 }, (_, i) => ({ id: `skill:s${i}`, name: `s${i}`, match: { skill: `s${i}` } })), drift: { added: [], removed: [] }, notes: [] })
+  await h.emitTool('feedback_list', {}, { content: [{ type: 'text', text: big }] })
+  const out = await h.callTool('feedback_submit', { monitor: 'plugin:dsh-feedback', title: 'noise', summary: 'evidence noise', value: 'medium', dryRun: true })
+  assert.equal(out.ok, true)
+  const captured = out.evidence.find((e) => e.tool === 'feedback_list')
+  assert.ok(captured)
+  assert.match(captured.result, /"monitors":"\[19 items\]"/)
+  assert.ok(captured.result.length < 300, `expected compact result, got ${captured.result.length}`)
+})

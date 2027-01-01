@@ -73,7 +73,7 @@ dsh plugin --profile <profile> list
 |---|---|---|---|
 | `repos` | — | `caleee/skills` → `~/Documents/repository/skills`；`caleee/dsh-plugins` → `~/Documents/repository/dsh-plugins` | 目标仓本地克隆与声明源（`skills.json` / `packages`）；可覆盖或追加 |
 | `stateDir` | `DSH_HOME` | `~/.dsh/feedback` | 本地 override 文件 `monitors.local.json` 所在目录 |
-| `sessionRoot` | — | `~/.dsh/sessions` | 会话日志根目录（`feedback_start` 读取） |
+| `sessionRoot` | `DSH_HOME`（缺省 `~/.dsh`） | `$DSH_HOME/sessions`（缺省 `~/.dsh/sessions`） | 会话日志根目录（`feedback_start` 读取） |
 | `ghBin` | — | `gh` | gh 可执行文件（需已登录） |
 | `monitors` | — | `[]` | 追加/覆盖清单条目（同 id 覆盖基线） |
 | `cacheDir` | `XDG_CACHE_HOME` | `~/.cache` | 提醒 marker 目录 `<cacheDir>/dsh-feedback/` |
@@ -98,6 +98,7 @@ dsh plugin --profile <profile> list
 - DSH 版本取自宿主环境变量 `DSH_APP_VERSION`/`DSH_CLIENT_VERSION`，缺失时显示「未知」；证据每监控对象 10 条、每会话累计 30 条。
 - issue 的结构化解析依赖 `<!-- dsh-feedback:meta -->` 注释与 `## 原始证据` JSON 代码块；手工大改正文可能解析失败（仍会返回 issue 内容与提示）。
 - 脱敏是正则式的（私钥块、Bearer/Basic、`token/password/secret/api_key=...`、`sk-*`/`ghp_*`/`github_pat_*` 等）；不保证覆盖所有敏感形态，正文由 agent 撰写时请自觉脱敏。
+- 大 JSON 证据结果在进入证据前做结构压缩（数组折叠为 `[N items]`、长字符串截断到 120 字符、深层对象折叠为 `{…}`），以降低 issue/简报噪音；非 JSON 结果仍按 `maxEvidenceBytes` 截断。
 - 插件不自动发送 LLM 请求，也不自动关闭/评论 issue；高/中价值「自动投」由 agent 评估 + 工具调用完成，低价值须用户确认。
 - `monitors.json` 的本地 override 只影响本机；跨机/跨仓基线更新需修改并提交 `packages/dsh-feedback/monitors.json`。override 损坏或结构不合法时 warn 一次并回退基线（不丢文件、不阻断）。
 - 受监控 skill 同名冲突（如 `pipeline` 既是 skills 仓条目又是 dsh-pipeline 的 runtime skill）按 `runtimeSkills` 优先归属插件。

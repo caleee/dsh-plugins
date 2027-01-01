@@ -137,6 +137,42 @@ function redactDeep(value) {
   return value
 }
 
+/**
+ * Compact a large JSON evidence result before it enters an issue/brief: arrays become
+ * `[N items]`, long strings are clipped, deep objects collapse to `{…}`. Keeps scalar
+ * summary fields (ok/error/drift/…) readable without dumping monitor lists.
+ */
+function compactJsonValue(value, depth = 0) {
+  if (typeof value === 'string') return value.length > 120 ? `${value.slice(0, 120)}…` : value
+  if (Array.isArray(value)) {
+    if (value.length === 0) return []
+    if (depth >= 2 || value.length > 5 || value.some((item) => item && typeof item === 'object')) return `[${value.length} items]`
+    return value.map((item) => compactJsonValue(item, depth + 1))
+  }
+  if (value && typeof value === 'object') {
+    if (depth >= 3) return '{…}'
+    const out = {}
+    for (const [key, val] of Object.entries(value)) out[key] = compactJsonValue(val, depth + 1)
+    return out
+  }
+  return value
+}
+
+/** Redact + bound a tool result; large JSON results are structurally compacted. */
+export function summarizeEvidenceResult(text, maxBytes = 2048) {
+  const redacted = redactText(text)
+  const clipped = clipText(redacted, maxBytes)
+  if (Buffer.byteLength(redacted, 'utf8') <= 512) return clipped
+  try {
+    const data = JSON.parse(redacted)
+    if (!data || typeof data !== 'object') return clipped
+    const compact = JSON.stringify(compactJsonValue(data, 0))
+    return Buffer.byteLength(compact, 'utf8') < Buffer.byteLength(clipped, 'utf8') ? clipText(compact, maxBytes) : clipped
+  } catch {
+    return clipped
+  }
+}
+
 /** Bound text by UTF-8 byte size (keeps valid code points). */
 export function clipText(text, maxBytes = 2048) {
   const s = String(text ?? '')
@@ -182,7 +218,7 @@ export function evidenceFromExec(monitorId, exec, result, maxBytes = 2048, conte
     monitorId: String(monitorId ?? ''),
     tool,
     args,
-    result: clipText(redactText(extractResultText(result)), maxBytes),
+    result: summarizeEvidenceResult(extractResultText(result), maxBytes),
     flagged: failure.flagged,
     signals: failure.signals,
     ...(context?.sessionId ? { sessionId: String(context.sessionId) } : {}),
@@ -460,7 +496,7 @@ export function parseSessionLog(text, { monitor = null, limit = 20, maxBytes = 2
       const content = Array.isArray(message.content) ? message.content : []
       const resultText = extractResultText({ content })
       const errorText = extractResultText({ error: data.error })
-      entry.result = clipText(redactText([resultText, errorText].filter(Boolean).join('\n')), maxBytes)
+      entry.result = summarizeEvidenceResult([resultText, errorText].filter(Boolean).join('\n'), maxBytes)
       const failureInput = { content }
       if (message.isError === true) failureInput.isError = true
       if (data.error !== undefined) failureInput.error = data.error
@@ -576,4 +612,30 @@ export function markerFileName(sessionId) {
   if (!raw) return null
   if (/^[A-Za-z0-9_-]+$/.test(raw)) return raw
   return encodeURIComponent(raw).replace(/\./g, '%2E')
+}
+
+/**
+ * Bound session evidence: per-monitor cap (default 10) then a session-wide cap (default 30),
+ * evicting the oldest entry by `at` first. `hits` is a Map/iterable of `{ evidence: [] }`.
+ * Mutates the evidence arrays in place and returns the resulting total count.
+ */
+export function trimSessionEvidence(hits, { perMonitor = 10, maxSession = 30 } = {}) {
+  const list = hits && typeof hits.values === 'function' ? [...hits.values()] : Array.isArray(hits) ? hits : []
+  let total = 0
+  for (const hit of list) {
+    if (!Array.isArray(hit?.evidence)) continue
+    while (hit.evidence.length > perMonitor) hit.evidence.shift()
+    total += hit.evidence.length
+  }
+  while (total > maxSession) {
+    let oldest = null
+    for (const hit of list) {
+      if (!hit?.evidence?.length) continue
+      if (!oldest || (hit.evidence[0].at ?? '') < (oldest[0].at ?? '')) oldest = hit.evidence
+    }
+    if (!oldest) break
+    oldest.shift()
+    total -= 1
+  }
+  return total
 }
