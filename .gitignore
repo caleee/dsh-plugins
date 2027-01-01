@@ -159,3 +159,5 @@ vite.config.ts.timestamp-*
 # Local agent plans (plan-persist; not committed)
 .agents/
 .claude/plans
+.openidea/
+.claude/
