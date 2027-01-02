@@ -301,6 +301,19 @@
       },
       "versions": [
         {
+          "version": "0.1.2",
+          "publishTimestamp": 1798868927,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/caleee/dsh-plugins.git",
+            "commit": "81325a4c5edbe7305df51c2aff720f446264dd34",
+            "path": "packages/dsh-rtk"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.2 <0.5.0"
+          }
+        },
+        {
           "version": "0.1.1",
           "publishTimestamp": 1798868302,
           "source": {
