@@ -11,7 +11,6 @@
     { "id": "skill:ext-repo-guard", "kind": "skill", "name": "ext-repo-guard", "repo": "caleee/skills", "match": { "skill": "ext-repo-guard" }, "path": "ext-repo-guard/" },
     { "id": "skill:github-repo-search", "kind": "skill", "name": "github-repo-search", "repo": "caleee/skills", "match": { "skill": "github-repo-search" }, "path": "github-repo-search/" },
     { "id": "skill:http-probe", "kind": "skill", "name": "http-probe", "repo": "caleee/skills", "match": { "skill": "http-probe" }, "path": "http-probe/" },
-    { "id": "skill:llm-wiki", "kind": "skill", "name": "llm-wiki", "repo": "caleee/skills", "match": { "skill": "llm-wiki" }, "path": "llm-wiki/" },
     { "id": "skill:md-bundle", "kind": "skill", "name": "md-bundle", "repo": "caleee/skills", "match": { "skill": "md-bundle" }, "path": "md-bundle/" },
     { "id": "skill:mysql-cli", "kind": "skill", "name": "mysql-cli", "repo": "caleee/skills", "match": { "skill": "mysql-cli" }, "path": "mysql-cli/" },
     { "id": "skill:nested-repos", "kind": "skill", "name": "nested-repos", "repo": "caleee/skills", "match": { "skill": "nested-repos" }, "path": "nested-repos/" },

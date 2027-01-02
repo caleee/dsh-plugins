@@ -6,7 +6,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const BIN = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'knowledge.js')
+const PKG = join(dirname(fileURLToPath(import.meta.url)), '..')
+const BIN = join(PKG, 'bin', 'knowledge.js')
+const PKG_VERSION = JSON.parse(readFileSync(join(PKG, 'package.json'), 'utf8')).version
 
 function tmp(t, label = 'dsh-knowledge-cli-') {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), label)))
@@ -40,7 +42,7 @@ test('CLI help/version/usage errors and NOT_INITIALIZED', (t) => {
   assert.match(help.stdout, /knowledge write --input/)
   const version = run(root, ['--version'])
   assert.equal(version.code, 0)
-  assert.match(version.stdout.trim(), /^0\.0\.0$/)
+  assert.equal(version.stdout.trim(), PKG_VERSION)
   assert.equal(run(root, []).code, 2)
   assert.equal(run(root, ['nope']).code, 2)
   assert.equal(run(root, ['search']).code, 2)

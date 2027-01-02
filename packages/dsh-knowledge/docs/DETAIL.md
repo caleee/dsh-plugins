@@ -101,13 +101,7 @@
 - `packages/dsh-project-steward/lib.js`：`GIT_POLICY_KEYS` 新增 `knowledge`，`defaultGitPolicyFor` 默认 `local`；`buildGitIgnoreRules` 对 `knowledge=local` 生成 `/.agents/knowledge/`（整目录忽略；向量索引不可移植，共享请用 `knowledge export` 快照）；tracked 时纳入 `groupTracked`/`gitPolicyConflicts`（如 `knowledge.db` 被跟踪则提示）。
 - steward 的 `set_git_policy`/`project_steward` inspect/check 列出第 6 类 `knowledge`；`enabledProjects` 等不受影响。steward 不调用知识库，只负责忽略规则。
 
-## 12. 旧 `dsh-llm-wiki` 退役
-
-- 旧包 `@caleee/dsh-llm-wiki` 保留于仓库供历史回滚，不删除已发布版本/tag；README/CHANGELOG/locale 标注 **Deprecated**，说明由 `@caleee/dsh-knowledge` 取代；市场下架/新版本需用户另行授权，本轮不发版。
-- 旧 `llm-wiki` skill 不再作为工作流入口；旧 docs 仅人工/一次性 `knowledge import-docs <docs/...>` 抽取候选，不自动同步、不写事实；docs 站点/导航归 `brain site`，知识治理不再由 llm-wiki 承接。
-- 新知识库不读取 `.llm-wiki.toml` 的 site/clean/nav 配置；语义相关的历史文档可保留为只读资料。
-
-## 13. 安全、限制与已知偏差
+## 12. 安全、限制与已知偏差
 
 - `lib.js` 单文件（约 1700 行）而非计划中设想的 `lib/*` 模块；实现与测试共用单一导出入口，后续可机械拆分。`README` 未宣称模块目录。
 - 向量填充默认在 `search`（非空查询、非 fts、已配置 embedding）中惰性补齐：单批最多 8 条（上限 32，默认 8 秒超时），不改变只读语义（向量索引是事实的派生数据）；失败行记 `failed` 不阻塞 FTS 返回；后台 worker/跨批队列仍不存在，显式 `knowledge_reindex action="embeddings"` / CLI `reindex --embeddings` 可继续补齐。
@@ -122,7 +116,7 @@
 - CLI 与插件不调用系统 `git`；`.agents/knowledge/` 的忽略交给 Project Steward；purge 清空实体/事实/候选/来源/向量等数据表，保留 DB 文件、schema 与唯一一条 `purge` 审计（之前的历史审计随清空被移除）。测试覆盖以真实临时 SQLite 进行，无外部网络依赖（embedding 用 mock HTTP）。
 - 安装/配置只在 profile 中进行，插件不改用户 profile；首次发版前市场安装 spec 需等 release tag。
 
-## 14. 测试
+## 13. 测试
 
 ```sh
 node --test packages/dsh-knowledge/tests/*.test.mjs
@@ -134,7 +128,7 @@ node --test packages/dsh-knowledge/tests/*.test.mjs
 - `tests/ui.test.mjs`（7 项）：client 仅用公开 UI 面/只读浏览器/无写操作/无自建路由、remote descriptor 与 strict codec/callRemote 解包、项目开关父子条目、locale 元数据、入口写入边界与文件存在/语法检查、保存的 key 不进 DOM/仅经 Host `state` 显示已配置/测试连接经 Host `testEmbedding` 并使用 `latencyMs`、空白保留与上次索引时间断言。
 - 全仓门禁：`pnpm test`（含其它包）、`pnpm pack:check`、`pnpm release:check`；真实隔离 profile e2e（headless + 浏览器）见执行记录。
 
-## 15. 设计依据
+## 14. 设计依据
 
 - 用户已确认决策：`.agents/plans/14-agent-knowledge-design.md` §1–§13（方案 A、Q1–Q22、数据模型、embedding/搜索、工具/审核、UI、迁移、Phase A/B/C、风险）。
 - 实现计划：`.agents/plans/15-agent-knowledge-implementation.md`（含验证目标与前置风险）。

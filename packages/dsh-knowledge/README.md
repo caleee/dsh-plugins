@@ -12,8 +12,6 @@ DeepSeek Harness（DSH）**市场型**插件：项目本地的、agent 原生的
 - **只提醒，不自动写**：`agent/turn-stopping` 在同一冷却期（15 分钟）内最多发一条 steer 提醒；仅当本轮调用过写/执行类工具且未调用 knowledge 写工具时；**永远不自动写入事实**。
 - **共享 CLI**：`knowledge` 命令与插件共用 `lib.js`；CLI 只读环境变量（或参数）的 embedding 配置，不读/不改 DSH profile。
 
-> **取代前身 `@caleee/dsh-llm-wiki`**：旧包从未发布市场条目或 release tag；新项目请直接安装本插件，旧 Markdown 文档按[迁移](#从旧-llm-wiki-迁移)一次性导入为候选。
-
 ## 安装（GitHub 分发，不发 npm 包）
 
 ```sh
@@ -116,9 +114,9 @@ knowledge purge --yes [--json]
 
 **只读知识浏览器**：设置页通过 DSH 公开的 Typert remote 协议（`ctx.remote.$mount` → `remote:knowledgeBrowser`）读取 Host 的 `KnowledgeBrowserService`，不启动自建 HTTP 服务。可在启用项目之间切换、输入关键词（空 = 最近事实）、勾选是否包含 superseded/retracted 历史；结果列表只走只读 FTS5 检索，点击事实查看详情、来源、语义关系与版本历史；同时显示库 pin 的 embedding 模型/维度与当前配置是否匹配（不匹配提示需 `knowledge_reindex rebuild`）及上次索引完成时间（`Last indexed`，从未索引显示 `—`）。Host 的 `overview/browse/detail` 三个只读方法只接受已启用项目（`enabledProjects` 校验，父目录覆盖子目录），未初始化库时显示提示，所有返回不写事实/向量/审计；另有 `state`（仅返回 API key 是否已配置，不回传 key）与 `testEmbedding`（Host 侧测试连接，不回传/不记录 key）。若宿主缺少该远程服务或未注入 `@deepseek-ai/dsh-api-gateway`，面板显示 `browserUnavailable` 并附 `knowledge status/search/get` CLI 指引。
 
-## 从旧 llm-wiki 迁移
+## 从旧 Markdown 文档迁移
 
-旧 `llm-wiki`（skill、CLI 与 `@caleee/dsh-llm-wiki` 插件）已退役，由本插件取代；它**从未发布**市场条目或 release tag，不支持市场安装或版本回滚。旧 docs 站点不自动同步：
+旧 Markdown 文档不会自动同步；可按下面方式一次性导入为候选：
 
 ```sh
 knowledge init --root <project>
@@ -127,7 +125,7 @@ knowledge consolidate list --root <project>
 # 让 agent 用 knowledge_consolidate 审核 create / merge / supersede / reject / defer
 ```
 
-导入是幂等的（按内容 hash 去重），来源记录为 `file:line`；站点构建/导航继续由 `brain site`（VitePress）负责，知识库不管理 docs 站点、导航或 MkDocs。
+导入是幂等的（按内容 hash 去重），来源记录为 `file:line`；站点构建/导航继续由 `brain site`（VitePress）负责，知识库不管理 docs 站点或导航。
 
 ## 兼容性与平台
 
@@ -143,8 +141,6 @@ knowledge consolidate list --root <project>
 - **codegraph**：代码结构、符号、文件、调用路径、影响面 = codegraph；决策/约束/根因/事实/来源 = knowledge。knowledge 不存 AST/调用图/源码，不依赖 codegraph。
 - **Project Steward**：负责 AGENTS/README/index、`.agents/plans`、官方脚手架记录、Git 策略；`.agents/knowledge/` 默认加入其 `knowledge=local` 忽略类（整目录忽略）。steward 不读取/不调用知识库。
 - **dsh-pipeline**：开发流程与门禁；知识库不属于流程状态机。`turn-stopping` 提醒只给主会话，子代理静默，绝不阻塞/自动写入。
-- **dsh-llm-wiki / llm-wiki skill**：已退役，由本插件取代；旧 docs 站点不自动迁移/同步。一次性迁移用 `knowledge import-docs <docs/...>` 入候选，再由 agent 审核写入；站点构建/导航由 `brain site`（VitePress）负责，知识库不管理 docs 站点、导航或 MkDocs。
-- **前身 `@caleee/dsh-llm-wiki`**：从未发布市场条目或 release tag，不提供回滚；源码仅作为历史参考，新项目请安装本插件。
 
 ## 数据位置与 Git
 

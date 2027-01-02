@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "LLM Wiki — Knowledge Governance and Safe Edits (Deprecated)",
-    "description": "Deprecated and superseded by @caleee/dsh-knowledge (agent-native project knowledge base with SQLite/FTS5/vector hybrid retrieval, facts, sources and versioning). Kept for rollback only: self-contained llm-wiki skill plus per-project lint/drift/clean/move/export tools; no longer the workflow entry point for new projects.",
-    "detail": "docs/DETAIL.md"
-  }
-}

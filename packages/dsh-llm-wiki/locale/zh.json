@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "LLM Wiki — 知识治理与安全写入（已弃用）",
-    "description": "已弃用，由 @caleee/dsh-knowledge 取代（agent 原生项目知识库，SQLite/FTS5/向量混合检索与事实来源版本）。本包仅保留历史版本供回滚：自包含的 llm-wiki skill 与按项目启用的 lint/drift/clean/move/export 工具；不再作为新项目工作流入口。",
-    "detail": "docs/DETAIL.md"
-  }
-}

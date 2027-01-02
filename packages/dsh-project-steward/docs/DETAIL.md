@@ -10,7 +10,7 @@ Project Steward 是 DSH 市场型插件，吸收原 plan-persist 的持久化计
 
 不管：业务/源代码本身、语言依赖与 lockfile、构建产物、构建脚本、`.env*` 值、`.git/` 内部、`LICENSE` 法律文本（只提示由用户选择官方模板）。语言文件系统以各语言官方脚手架与官方文档为准，插件只在项目/新增语言栈等节点提醒并记录。
 
-与其它能力的关系：`dsh-repo-guard` 负责仓库边界/快照/提交纪律；`dsh-commit-message` 负责提交规范与提交后推送；`dsh-pipeline` 负责显式触发的开发流程与门禁；`llm-wiki` 负责知识库判据与 CLI，Project Steward 不加载它。插件不加载外部 skills、不调用第三方插件；仅调用系统 `git` 的只读查询（`rev-parse`、`ls-files`、`check-ignore`，以及只读 `status` 辅助）。
+与其它能力的关系：`dsh-repo-guard` 负责仓库边界/快照/提交纪律；`dsh-commit-message` 负责提交规范与提交后推送；`dsh-pipeline` 负责显式触发的开发流程与门禁；`dsh-knowledge` 负责项目知识库，Project Steward 不加载它。插件不加载外部 skills、不调用第三方插件；仅调用系统 `git` 的只读查询（`rev-parse`、`ls-files`、`check-ignore`，以及只读 `status` 辅助）。
 
 ## 文件布局
 

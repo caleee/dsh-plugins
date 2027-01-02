@@ -480,7 +480,7 @@ test('session evidence is bounded to 30 entries across monitors', async (t) => {
   const gh = (args) => (args[0] === 'issue' && args[1] === 'list' ? { ok: true, stdout: '[]' } : { ok: false, error: 'unexpected' })
   const h = createHarness({ gh })
   t.after(h.cleanup)
-  const skillNames = ['http-probe', 'commit-message', 'agent-doctor', 'llm-wiki']
+  const skillNames = ['http-probe', 'commit-message', 'agent-doctor']
   for (const name of skillNames) {
     for (let i = 0; i < 12; i += 1) await h.emitTool('skill', { name }, { isError: true })
   }

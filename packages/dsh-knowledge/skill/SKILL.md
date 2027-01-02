@@ -30,7 +30,7 @@ user-invocable: true
 - **codegraph**：代码符号、文件、调用链、影响面、代码结构 → codegraph。本库只存「为什么、约束是什么、发生过什么」的事实与语义关系，不存 AST/import 边/逐行源码；不要把代码结构复制进来。
 - **DSH 任务树 / pipeline**：过程与进度放在任务树/计划；这里只存值得跨越会话保留的结论与事实。
 - **Project Steward**：文件系统治理（AGENTS.md、README、.agents/plans、Git 策略）归 steward；知识库存放于项目 `.agents/knowledge/`，由 Project Steward 默认 localOnly 忽略，通常不进 git。
-- **llm-wiki（旧）**：不再承担运行期知识工作流；旧 docs 若需一次性抽取，可由 CLI `knowledge import-docs` 导入候选，再人工/agent 审核。本库不维护 docs 站点。
+- **旧 Markdown 文档**：不再作为知识工作流入口；如只需一次性抽取，可由 CLI `knowledge import-docs` 导入候选，再人工/agent 审核。本库不维护 docs 站点。
 
 ## 查重与写入流程
 

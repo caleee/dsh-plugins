@@ -74,7 +74,7 @@ user-invocable: true
 - 与 `dsh-repo-guard`：仓库/嵌套仓边界、暂存与快照纪律归它；本插件不替代。
 - 与 `dsh-commit-message`：提交信息规范、提交后推送归它；本插件永不自动提交/推送。
 - 与 `dsh-pipeline`：显式流水线的 align/plan/execute 等与门禁归它；本插件的 plan 文件可作为流水线计划载体（已是 `.agents/plans/` 格式）。
-- 与 `llm-wiki`：知识库判据和 CLI 归它；本插件不加载、不依赖它，只把项目非代码文件治理好。
+- 与 `dsh-knowledge`：项目知识库归它；本插件不加载、不依赖它，只把项目非代码文件治理好。
 - `AGENTS.md`：根文件提供项目级约束；关键目录的 `AGENTS.md` 提供局部规则。DSH 的 agent-instructions 机制原生按项目根到当前工作目录加载 `AGENTS.md` 层级并在文件操作后刷新；插件只负责生成模板与校验文件存在，不重复注入 AGENTS 内容。agent 在修改某目录前应自行读取该目录 `AGENTS.md`。
 - `LICENSE`：插件不生成法律文本；项目需要时由用户选择官方模板并自行添加。
 - `VERSION`：仅在调用 `apply` 时传入 `version` 且文件不存在时创建。

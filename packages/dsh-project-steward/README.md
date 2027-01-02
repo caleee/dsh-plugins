@@ -122,7 +122,7 @@ DSH 的 agent-instructions 机制原生按项目根到当前工作目录加载 `
 - **`dsh-repo-guard`**：仓库/嵌套仓边界、外部仓只读、快照与提交纪律；本插件不替代也不调用它。
 - **`dsh-commit-message`**：提交信息规范与提交后自动推送；本插件永不自动提交/推送，只在用户确认 `gitReconcile` 后处理 `git add` / `git rm --cached` 索引操作。
 - **`dsh-pipeline`**：显式触发的 align/plan/execute 等流程与门禁；本插件的计划文件可作为流水线计划载体（`.agents/plans/NN-slug.md` 格式）。
-- **`llm-wiki`**：知识库判据与 CLI 归它；本插件不加载、不依赖它，只治理项目非代码文件。
+- **`dsh-knowledge`**：项目知识库归它；本插件不加载、不依赖它，只治理项目非代码文件。
 - 不改 skills 仓，不引用第三方插件，不加载外部 skills；内置 `skill/SKILL.md` 走 bundled skill provider。
 
 ## 开发
