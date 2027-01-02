@@ -1,6 +1,6 @@
 {
   "name": "@caleee/dsh-knowledge",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "DeepSeek Harness market plugin for a project-local, agent-native knowledge base: SQLite + FTS5 + sqlite-vec, bi-temporal facts and sources, semantic links, candidate review, hybrid retrieval, a readonly settings browser, a CLI, and a turn-stopping capture reminder.",
   "type": "module",
   "license": "Apache-2.0",

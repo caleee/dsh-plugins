@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-knowledge@0.1.1] - 2027-01-02
+
+### Changed
+
+- 清理 README、DETAIL 与内置 skill 中已退役旧知识插件的引用，迁移说明改为通用的旧 Markdown 文档导入流程。
+- 更新测试中的版本与文案断言，对齐当前插件内容。
+
 ## [@caleee/dsh-knowledge@0.1.0] - 2027-01-02
 
 ### Added
