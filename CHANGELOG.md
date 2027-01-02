@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-rtk@0.1.4] - 2027-01-02
+
 ### Changed
 
 - 默认同时启用 prefix 与 pipe 两种形态（`enabledForms` 默认改为 `['prefix', 'pipe']`）：rtk 就绪时 pipe 输出压缩随 prefix 一起自动开启，可在设置卡随时关闭；已显式保存 `enabledForms` 的 profile 保持原配置。
