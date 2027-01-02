@@ -622,6 +622,30 @@ test('pipe resolves spillStore through ctx.get when direct service property acce
   assert.ok((await plugin2.overview()).recent.some((r) => r.reason === 'spill-unavailable'))
 }))
 
+test('a fresh plugin instance reads persisted ledger rows on first overview before any local event', withHome(async (home) => {
+  const agent = makeAgent('a1')
+  const ctx = makeCtx({ agents: [agent] })
+  const originalText = 'commit abcdef1234567\n' + ('message line\n'.repeat(150)) + 'end\n'
+  const compressedText = 'commit abcdef1234567\n[+151 lines omitted]\nend\n'
+  const mock = makeRunner({ pipe: () => ({ ok: true, text: compressedText }) })
+  const plugin = apply(ctx, Config({ enabledForms: ['pipe'] }), { homeDir: home, runner: mock.runner })
+  await plugin.refreshProbe({ force: true })
+  const handler = ctx.listeners.get('tools/post-execute')[0]
+  const result = { isError: false, value: foreground({ stdout: { text: originalText, truncated: false }, stderr: { text: '', truncated: false } }) }
+  await handler(shellExec(agent, 'git log', { callId: 'call-persist' }), result, async () => ({ kind: 'accept' }))
+
+  // 模拟新启动的 Web 进程：同一 homeDir，但从未在本进程记录过任何事件。
+  const ctx2 = makeCtx({ agents: [agent] })
+  const mock2 = makeRunner()
+  const plugin2 = apply(ctx2, Config({ enabledForms: ['pipe'] }), { homeDir: home, runner: mock2.runner })
+  const ov = await plugin2.overview()
+  assert.ok(ov.recent.some((r) => r.form === 'pipe' && r.status === 'applied' && r.filter === 'git-log'))
+  const today = ov.days[ov.days.length - 1]
+  assert.equal(today.pipe.applied, 1)
+  assert.ok(today.pipe.savedTokens > 0)
+  assert.equal(ctx2.calls.spill.length, 0)
+}))
+
 test('pipe handler respects disabled form, prior decisions, downstream blocks and ineligible results', withHome(async (home) => {
   const agent = makeAgent('a1')
   const originalText = 'commit abcdef1234567\n' + 'm'.repeat(600)

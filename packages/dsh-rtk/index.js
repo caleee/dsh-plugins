@@ -336,7 +336,9 @@ export function apply(ctx, config = {}, options = {}) {
   }
 
   function readRows() {
-    const database = db
+    // 首次查询也要打开账本：Web 进程可能在别的 profile 写入事件之后才第一次打开统计页，
+    // 此时本进程尚未走过 record()，不调用 openLedger() 会让 db 保持 null 并显示空账本。
+    const database = openLedger()
     if (database) {
       try {
         const rows = database.prepare('SELECT ts, form, status, reason, family, filter, workdir, original_tokens AS originalTokens, compressed_tokens AS compressedTokens, saved_tokens AS savedTokens, original_bytes AS originalBytes, compressed_bytes AS compressedBytes, latency_ms AS latencyMs FROM dsh_rtk_events WHERE ts >= ? ORDER BY ts DESC LIMIT 5000').all(now() - 90 * 86_400_000)
