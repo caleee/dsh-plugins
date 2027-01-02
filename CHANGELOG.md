@@ -5,6 +5,19 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-sync@0.1.1] - 2027-01-02
+
+### Changed
+
+- 配置字段改为 volatile，桌面端可正常渲染 dsh-sync 设置表单。
+- Remote 方法标记移至 SyncService 原型，并由浏览器侧声明 strict codec，使同步页可调用 Host 服务。
+- 补充原型、配置表单与 codec 相关回归测试，并更新热更新说明文档。
+
+### Fixed
+
+- 修复 dsh-sync 设置表单不渲染的问题。
+- 修复远端方法发现失败、同步页无法调用 Host 服务的问题。
+
 ## [@caleee/dsh-sync@0.1.0] - 2027-01-02
 
 ### Added
