@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-knowledge@0.1.0] - 2027-01-02
+
 ### Added
 
 - 新增 `@caleee/dsh-knowledge`：Agent 原生的项目知识库（`.agents/knowledge/knowledge.db`）。以 SQLite + FTS5 为核心、`sqlite-vec` 可选向量检索（RRF 融合），保存实体、双时态事实、来源指针、关系与待审核候选。
