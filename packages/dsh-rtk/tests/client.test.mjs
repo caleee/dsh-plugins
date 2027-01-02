@@ -273,6 +273,28 @@ test('apply mounts the remote, registers settings and stats slots with localized
   assert.deepEqual(await statsInject.detect(), { ok: true, value: {} })
 })
 
+test('stats section renders its first (overview=null) frame without crashing', async () => {
+  const registered = []
+  const ctx = {
+    effect(fn) { fn() },
+    locale: { register() { return () => {} }, bind() { return (k) => `rtk:${k}` } },
+    configForms: { get: () => ({ getSnapshot: () => ({ value: {}, user: {} }), set: async () => true, unset: async () => true }) },
+    remote: { $mount: async () => () => {} },
+    slots: {
+      inject(name, factory) { factory() },
+      register(def, component) { registered.push({ def, component }); return () => {} },
+    },
+    get() { return undefined },
+  }
+  await plugin.apply(ctx)
+  const section = registered.find((r) => r.def.name === 'settings.section')
+  assert.ok(section && typeof section.component === 'function')
+  const props = { ...section.def.inject(), t: (k) => `rtk:${k}` }
+  let tree
+  assert.doesNotThrow(() => { tree = section.component(props) })
+  assert.ok(tree)
+})
+
 test('stats injection reports remote errors and unavailable namespaces as structured failures', async () => {
   const makeCtx = (remoteNs, mountImpl) => {
     const registered = []

@@ -739,7 +739,7 @@ window.__ModuleLoader__.load({
       const totals = useMemo(() => sumDays(overview && overview.days), [overview])
 
       const last14 = useMemo(() => ((overview && overview.days) || []).slice(-14), [overview])
-      const maxSaved = useMemo(() => Math.max(1, ...last14.map((d) => d.pipe.savedTokens)), [last14])
+      const maxSaved = useMemo(() => Math.max(1, ...last14.map((d) => (d && d.pipe && Number(d.pipe.savedTokens)) || 0)), [last14])
 
       // Host status shape: { rtk: { status, version, minVersion, bin }, ready, ... }.
       const rawStatus = status || (overview && overview.status) || null
@@ -781,7 +781,7 @@ window.__ModuleLoader__.load({
               h('td', { style: styles.td }, row.workdir || ''),
             ))),
           ))
-      const overviewView = h('div', { style: styles.box },
+      const overviewView = !overview ? null : h('div', { style: styles.box },
         ledgerOk ? null : h('div', { style: styles.bad }, t('ledgerError')),
         h('div', { style: styles.cards },
           h(StatCard, { t, label: t('prefixApplied'), value: totals.prefixApplied }),
@@ -796,10 +796,13 @@ window.__ModuleLoader__.load({
         ),
         h('div', { style: styles.sectionTitle }, t('dayChart')),
         h('div', { style: styles.bars },
-          last14.map((day) => h('div', { key: day.date, style: styles.barCol, title: `${day.date}: ${day.pipe.savedTokens} / ${day.pipe.applied}` },
-            h('div', { style: { ...styles.bar, height: `${Math.round((day.pipe.savedTokens / maxSaved) * 48)}px`, opacity: day.pipe.savedTokens > 0 ? 1 : 0.25 } }),
+          last14.map((day) => {
+            const pipe = (day && day.pipe) || {}
+            const saved = Number(pipe.savedTokens) || 0
+            return h('div', { key: day.date, style: styles.barCol, title: `${day.date}: ${saved} / ${Number(pipe.applied) || 0}` },
+            h('div', { style: { ...styles.bar, height: `${Math.round((saved / maxSaved) * 48)}px`, opacity: saved > 0 ? 1 : 0.25 } }),
             h('span', { style: styles.barLabel }, day.date.slice(5)),
-          )),
+          ) }),
         ),
         h('div', { style: { display: 'flex', gap: '24px', flexWrap: 'wrap' } },
           h('div', { style: { minWidth: '180px', flex: '1 1 220px' } },
