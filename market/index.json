@@ -366,6 +366,53 @@
           }
         }
       ]
+    },
+    {
+      "name": "@caleee/dsh-sync",
+      "title": {
+        "en": "DSH Config Sync — Git / SSH / LAN / Export & Import",
+        "zh": "DSH 配置同步 — Git / SSH / 局域网 / 导入导出"
+      },
+      "description": {
+        "en": "Sync your DSH configuration to storage you control: a private Git repository (HTTPS token or SSH, via the system git), a generic SSH file channel (remote needs only OpenSSH and sh, via the system ssh, no git required), direct LAN sync with a one-time pairing code (auto-discovery or manual IP:port, no public server), and offline export/import bundles for new environments. Syncs settings.yaml, AGENTS.md, skills and the selected profiles' package.json / cordis.patch.yml / pnpm-workspace.yaml; optionally allowlisted credential refs and records (always client-side encrypted with a passphrase, scrypt + AES-256-GCM), with optional whole-bundle encryption; refuses unencrypted sync when plaintext secrets are detected in config. File-level three-way merge keeps both sides on conflict and recommends the newest by mtime; device-bound login state, sessions and plugin runtime data are never synced. Ships a settings card and a sync page.",
+        "zh": "把 DSH 配置同步到你自己控制的私有位置：Git 仓库（HTTPS 令牌或 SSH，经系统 git）、通用 SSH 文件通道（远端只需 OpenSSH，经系统 ssh，无需 git）、同一局域网内用一次性配对码直连（自动发现或手动 IP:端口，无公网服务端），以及本地导出同步包在新环境导入。同步 settings.yaml、AGENTS.md、skills 与所选 profile 的 package.json / cordis.patch.yml / pnpm-workspace.yaml；可选白名单凭据引用与记录（始终客户端口令加密，scrypt + AES-256-GCM），可整包加密；配置中检测到明文密钥时拒绝未加密同步。文件级三方合并、冲突保留双方并按时间最新推荐；设备绑定登录态、会话与插件运行数据永不同步。提供设置卡片与同步页。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0ic3luY0dyYWQiIHgxPSIxMCIgeTE9IjU0IiB4Mj0iNTQiIHkyPSIxMCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjMDZCNkQ0Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMC41NSIgc3RvcC1jb2xvcj0iIzNCODJGNiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM4QjVDRjYiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxyZWN0IHg9IjEwIiB5PSIxMCIgd2lkdGg9IjQ0IiBoZWlnaHQ9IjQ0IiByeD0iMTAiIHN0cm9rZT0idXJsKCNzeW5jR3JhZCkiIHN0cm9rZS13aWR0aD0iMy41Ii8+CiAgPHBhdGggZD0iTTIwIDI2YTEyIDEyIDAgMCAxIDIwLTVsNCA0IiBzdHJva2U9InVybCgjc3luY0dyYWQpIiBzdHJva2Utd2lkdGg9IjMuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiAgPHBhdGggZD0iTTQ0IDIwdjZoLTYiIHN0cm9rZT0idXJsKCNzeW5jR3JhZCkiIHN0cm9rZS13aWR0aD0iMy41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8cGF0aCBkPSJNNDQgMzhhMTIgMTIgMCAwIDEtMjAgNWwtNC00IiBzdHJva2U9InVybCgjc3luY0dyYWQpIiBzdHJva2Utd2lkdGg9IjMuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiAgPHBhdGggZD0iTTIwIDQ0di02aDYiIHN0cm9rZT0idXJsKCNzeW5jR3JhZCkiIHN0cm9rZS13aWR0aD0iMy41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KPC9zdmc+Cg==",
+      "author": "caleee",
+      "homepage": "https://github.com/caleee/dsh-plugins/tree/main/packages/dsh-sync#readme",
+      "repository": {
+        "url": "https://github.com/caleee/dsh-plugins",
+        "directory": "packages/dsh-sync"
+      },
+      "metadata": {
+        "category": "workflow",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "sync",
+          "backup",
+          "config",
+          "git",
+          "ssh",
+          "lan"
+        ],
+        "labels": []
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1798874225,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/caleee/dsh-plugins.git",
+            "commit": "29a178f2c943f66af37d6f563e833fdb853415db",
+            "path": "packages/dsh-sync"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.2 <0.5.0"
+          }
+        }
+      ]
     }
   ]
 }
