@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "RTK — token compression (rewrite + output)",
+    "description": "Save context with RTK: shadow the shell tool per agent and rewrite commands with rtk rewrite behind independent validation (prefix); compress results with guarded rtk pipe filters, a local vitest passing-line strip, and windowing (pipe), spilling the full output before any lossy reduction. prefix follows rtk readiness and turns on by default; pipe is opt-in. Includes a settings card and a stats page. Requires an optional external rtk CLI (>=1.4.0) on PATH; missing rtk fails open and never blocks.",
+    "detail": "docs/DETAIL.md"
+  }
+}

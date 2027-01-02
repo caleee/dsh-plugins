@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "RTK — token 压缩（改写 + 输出压缩）",
+    "description": "通过 RTK 压缩工具输出以节省上下文：按 agent 遮蔽 shell 工具，用 rtk rewrite 做经过独立校验的命令前缀改写（prefix）；用带护栏的 rtk pipe 过滤、本地 vitest 测试行裁剪与窗口处理压缩结果（pipe），有损压缩前先把原文落盘可回读。默认 prefix 跟随 rtk 就绪自动开启，pipe 需手动开启。提供设置卡与统计页。需要系统 PATH 上可选的外部 rtk CLI（≥1.4.0），缺失时自动降级不阻塞。",
+    "detail": "docs/DETAIL.md"
+  }
+}

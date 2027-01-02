@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="rtkGrad" x1="10" y1="54" x2="54" y2="10" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F59E0B"/>
+      <stop offset="0.55" stop-color="#EF4444"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+  </defs>
+  <rect x="10" y="10" width="44" height="44" rx="10" stroke="url(#rtkGrad)" stroke-width="3.5"/>
+  <path d="M22 20v24M22 32l11-12M22 32l12 12" stroke="url(#rtkGrad)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M38 32h10M38 42h7M38 22h10" stroke="url(#rtkGrad)" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,76 @@
+{
+  "name": "@caleee/dsh-rtk",
+  "version": "0.0.0",
+  "description": "RTK token compression for DeepSeek Harness: rewrite bash/pwsh commands through rtk with per-agent shadowing, compress shell output with guarded pipe filters and spill fallback, plus a settings card and stats page.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "caleee",
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "rtk",
+    "token",
+    "compression",
+    "context"
+  ],
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib.js",
+    "runner.js",
+    "skill",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": ">=3.21.0 <4"
+  },
+  "devDependencies": {
+    "@deepseek-ai/schemastery": "3.21.0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-gateway",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/caleee/dsh-plugins.git",
+    "directory": "packages/dsh-rtk"
+  },
+  "homepage": "https://github.com/caleee/dsh-plugins/tree/main/packages/dsh-rtk#readme",
+  "bugs": {
+    "url": "https://github.com/caleee/dsh-plugins/issues"
+  }
+}

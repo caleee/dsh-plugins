@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`@caleee/dsh-rtk`（开发版 0.0.0，尚未发布）** 新增市场型插件：依赖可选的系统 `rtk` CLI ≥1.4.0（经 `PATH`），缺失/过旧/出错时 fail-open；两种形态默认 `prefix` 跟随 rtk 就绪自动开启、`pipe` 默认关闭。
+- **prefix**：按 agent 遮蔽 `bash`（无则 `pwsh`）工具定义，在 `execute` 内（`tools/pre-execute` 之后、原命令执行之前）对命令逐段校验后加 `rtk ` 前缀；不信任 `rtk rewrite` 输出（确保只加前缀、未动段逐字符不变、分隔符一致），`sudo`/`uv run`/`timeout`/`nice`/`xargs`、`npm run <script>`、详情 flag、`denyCommands` 与复杂 shell 构造一律跳过；改写前为 rtk 段注入隔离账本环境（`RTK_DB_PATH`/`RTK_RECALL_DB` 于 `$DSH_HOME/rtk/`），`rtk rewrite` 拒绝且无说明时向宿主申请批准。
+- **pipe**：对已完成的 `bash`/`pwsh` 前台 stdout 做本地清理（去 ANSI、进度帧、连续 ≥3 行折叠）、日志窗口（头 50 / 尾 200 行，中段 `[+N lines omitted]`）、测试通过行裁剪与 `rtk pipe -f <filter>`（`git-log`/`git-diff`/`git-status`/`grep`/`find`/`vitest`/`window`/`hook` 及 cargo/pytest/go/tsc 等）；读文件命令不压缩；候选经失败证据/退出码/hash/recall 指针/虚构成功/列表折叠护栏与字节收益门槛（`minBytes`、`minGainRatio`、`stdoutCapBytes`），有损压缩前完整原文落盘 spill 并在首行给出路径，落盘失败则放弃。
+- 模型可见性：常驻 `systemPrompt` RTK 摘要（order 1565，按生效形态动态生成）+ 按需加载的虚拟 skill `rtk`（省略标记含义、取回方式、`rtk bypass` 绕开）；设置卡（Plugins → RTK）14 个字段（其中 `pipeTimeoutMs`/`rewriteTimeoutMs`/`rewriteCacheSize` 为装配时读取，其余 `.volatile()`）；统计页（Settings → RTK 统计，`settings.section` id `rtk`）通过 `rtkStats` remote 读取 prefix（`rtk gain` 账本，不可用如实标注）与 pipe（压缩/跳过/节省 token/近 14 天柱图/原因与家族 Top/概览与事件明细页签，事件表含工作目录）分开报告；提供 `lib.js`/`runner.js`/`index.js`/`client.js` 与 3 组单测、locale（en/zh）、`cordis.patch.yml`、README/DETAIL/SKILL。
+
 ## [@caleee/dsh-project-steward@0.1.0] - 2027-01-02
 
 ### Added
