@@ -74,6 +74,14 @@ test('CLI init/status finds the database from a nested cwd', (t) => {
   assert.equal(status.json.counts.facts, 0)
   assert.equal(status.json.vector.loaded, true)
   assert.equal(status.json.vector.status, undefined) // status shape: loaded/error; search reports retrieval status
+  assert.equal(status.json.root, root)
+  assert.match(status.json.dbPath, /\.agents\/knowledge\/knowledge\.db$/)
+  assert.equal(status.json.lastIndexedAt, null)
+  const statusText = run(nested, ['status'])
+  assert.equal(statusText.code, 0)
+  assert.match(statusText.stdout, /^root=/m)
+  assert.match(statusText.stdout, /^db=.*knowledge\.db$/m)
+  assert.match(statusText.stdout, /^lastIndexedAt=/m)
 })
 
 test('CLI write/search/get/history/dry-run and validation errors', (t) => {

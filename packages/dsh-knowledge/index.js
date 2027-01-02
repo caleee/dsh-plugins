@@ -464,7 +464,7 @@ function resolveBrowserProject(request, getConfig) {
 async function browserEmbedding(request, getConfig, info) {
   const config = embeddingConfigOf(getConfig())
   if (!info.initialized) {
-    return { status: { pinnedModel: null, pinnedDim: null, configuredModel: config?.model ?? null, configuredDim: config?.dimensions ?? null, modelMatch: true, dimensionsMatch: true, requiresRebuild: false }, counts: null, vector: null }
+    return { status: { pinnedModel: null, pinnedDim: null, configuredModel: config?.model ?? null, configuredDim: config?.dimensions ?? null, modelMatch: true, dimensionsMatch: true, requiresRebuild: false, lastIndexedAt: null }, counts: null, vector: null }
   }
   const status = await getStatus(info.root)
   const modelMatch = !status.pinnedModel || !config?.model || status.pinnedModel === config.model
@@ -478,6 +478,7 @@ async function browserEmbedding(request, getConfig, info) {
       modelMatch,
       dimensionsMatch,
       requiresRebuild: !modelMatch || !dimensionsMatch,
+      lastIndexedAt: status.lastIndexedAt ?? null,
     },
     counts: status.counts,
     vector: status.vector,

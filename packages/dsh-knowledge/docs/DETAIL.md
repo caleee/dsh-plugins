@@ -27,16 +27,16 @@
 - `openKnowledgeDb(root,{create})`：默认 `create=false`，未初始化时抛出 `KnowledgeError`（`NOT_INITIALIZED`）；`writeKnowledge`/`captureKnowledge` 本身不建库，插件工具与 CLI 的 `write`/`capture` 入口在调用它们前先调用 `initKnowledge(root)` 按需创建目录与库。
 - `PRAGMA journal_mode=WAL`、`foreign_keys=ON`、`busy_timeout=5000`；写事务显式 `BEGIN IMMEDIATE` + `COMMIT/ROLLBACK`。
 
-## 4. Schema（`SCHEMA_VERSION = 1`）
+## 4. Schema（`SCHEMA_VERSION = 2`）
 
-- `meta(key, value)`：`schema_version`、`embedding_model`、`embedding_dim`、`embedding_text_version` 等。
+- `meta(key, value)`：`schema_version`、`embedding_model`、`embedding_dim`、`embedding_text_version`、`last_indexed_at` 等。打开旧库（schema_version < 2）时会在事务内重建 FTS 索引并更新 `schema_version`；高于当前版本的库拒绝打开。
 - `entities(id, type, name, summary, status, created_at, updated_at, ...)`；`entity_aliases(entity_id, alias)`；实体 ID 前缀 `ent_` + UUID。
 - `facts(id, entity_id, predicate, value, detail, status, recorded_at, created_by, valid_from, valid_to, confidence, supersedes?, ...)`；`status ∈ active | superseded | retracted | contested`；ID 前缀 `fact_`。`recorded_at` 是事务时间，`valid_from/valid_to` 是真实有效时间。
 - `sources(id, kind, locator, title, excerpt, content_hash, fetched_at, stale, ...)` + `fact_sources(fact_id, source_id)`；`SOURCE_KINDS = session, message, file, url, command, plan, commit, doc-import, codegraph, manual`。每条事实至少一个来源；`excerpt` 超过 `MAX_EXCERPT=500` 会被截断。
 - `links(id, from_type, from_id, relation, to_type, to_id, created_at, created_by)`；`LINK_RELATIONS = decided_by, depends_on, part_of, implements, constrains, supersedes, contradicts, related_to, superseded_by, explains, verified_by`；端点不存在时报错。
 - `candidates(id, kind, text, source_kind/source_locator/source_excerpt/source_hash, payload, dedupe_key, status, created_at, resolved_at, resolution, resolved_by, reason)`；`CANDIDATE_KINDS = fact, entity, relation, question, doc_import`；状态 `pending | resolved | rejected | deferred`。
 - `audit_log(id, at, actor, action, target_type, target_id, before, after, reason)`。
-- FTS5：`facts_fts`/`entities_fts` 使用 `tokenize='trigram'`，由 `syncFactFts`/`syncEntityFts` 在写路径中随实体/事实 insert/update/delete 程序化维护（无 SQL TRIGGER）；查询 <3 个字符的 term 走 LIKE 回退（避免 trigram MATCH 空结果）。
+- FTS5：`facts_fts`/`entities_fts` 使用 `tokenize='trigram'`，由 `syncFactFts`/`syncEntityFts` 在写路径中随实体/事实 insert/update/delete 程序化维护（无 SQL TRIGGER）。索引文本与查询共享 `normalizeSearchText`（NFKC + 小写）；任一查询词 <3 字符（或整句 <3）时不用 trigram MATCH，而回退为 JS 侧归一化文本包含匹配（`facts`/`entities` 原文列保留展示）；`similarFacts` 的候选相似提示仍用 LIKE。
 - 向量：`vector_state(fact_id primary key, status, model, dimension, text_hash, error, updated_at)`，`status ∈ pending | ready | stale | failed`；`vec_rows(rowid, fact_id)` 映射；`vec_facts` 为 sqlite-vec `vec0` 虚表（`float[DIM]`），在首次得知维度/显式维度时创建；维度不可混用。
 
 ## 5. 写入、版本与审核
@@ -53,13 +53,14 @@
 
 ## 6. 检索与 embedding
 
-- `searchKnowledge(root, params, {embedding, fetchImpl})`：`mode=auto|fts|vector|hybrid`（默认 auto），`limit` 1..50（默认 10），过滤 `status`（默认 active+contested）、`entity`、`type`、`asOf`（`recorded_at <=`）、`validAt`（有效时间窗口）。
+- `searchKnowledge(root, params, {embedding, fetchImpl, rerank})`：`mode=auto|fts|vector|hybrid`（默认 auto），`limit` 1..50（默认 10），过滤 `status`（默认 active+contested）、`entity`、`type`、`asOf`（`recorded_at <=`）、`validAt`（有效时间窗口）。`query` 先经 `normalizeSearchText`，FTS 与短词回退结果一致。
 - FTS5 BM25 取前 40；向量取 KNN 前 40（`k=40`），两者都存在时按 **RRF k=60** 融合：`score = Σ 1/(60+rank)`；结果 `matchedBy ∈ fts | vector | both`。
+- 可选 `rerank` 钩子：融合后若 `options.rerank` 是函数，会以 `(query, candidates)` 调用；candidates 为 `factSummary` + `score` + `matchedBy`。钩子必须返回数组（候选对象或 ID 字符串均可；对象可带覆盖 `score`，重复 ID 去重，未知 ID 抛 `INVALID_ARGS`），返回后仍应用 `limit`。工具/CLI 不传该钩子，默认不自动 rerank。
 - `vectorStatusFor`：未配置 embedding → `disabled`；`sqlite-vec` 未加载 → `unavailable`；库 pin 模型/维度与当前配置不符 → `model_mismatch`；没有 ready 向量 → `degraded`（`尚未建立向量…`）；否则 `ready`。`mode=vector` 且不可用时仍返回 FTS 结果并附 `note: 向量不可用，已降级 FTS5`（不返回空假象）；`mode=fts` 或未配置时 `vector.status=disabled`。
 - 惰性补齐：非空 `query` 且 `mode` 非 `fts`、配置了 embedding 且 sqlite-vec 加载时，`searchKnowledge` 先查最多 `limit`（默认 8、上限 32）条缺失/过期/failed 向量（按 `vector_state`/`facts.updated_at` 最旧优先，跳过 model/dimension mismatch），单批调用 `embedTexts`（默认 8 秒超时，`lazyEmbedTimeoutMs` 可调）；成功则写向量并在同一查询中参与 RRF，失败将相关行标 `failed` 且继续返回 FTS 结果。`meta.lazyBackfill` 返回 `{attempted, embedded, error?}`；`mode:'fts'` 或空查询不触发。
 - `normalizeEmbeddingConfig` 接受 `{baseUrl, model, apiKey?, dimensions?}`，缺 baseUrl 或 model 返回 `null`（即关闭向量）；无协议时补 `http://`，去尾斜杠；维度必须为正整数；`apiKey` 不写入 DB/日志，错误信息经 `sanitizeError` 去除 Authorization/key/baseURL 凭据。
 - `embedTexts(config, inputs, {fetchImpl,timeoutMs=30000})`：POST `{baseUrl}/embeddings`，OpenAI 兼容 body `{model, input, dimensions?}`；5xx/超时/网络错误重试 **1 次**，4xx（如 401/403）不重试；响应校验 `data[].embedding` 数组长度与非零；批量每批最多 16 条。
-- `reindexKnowledge(root, params, {embedding, fetchImpl})`：`status`（只读统计）、`embeddings`（补齐缺失/stale/failed；model/dimension mismatch 拒绝并提示 rebuild）、`rebuild`（需要 `confirm:true`，清空并重建所有 active/contested 事实的向量、按 pin 模型/维度）。`reindex status` 返回 `vector.loaded/error`、`pinnedModel/pinnedDim`、`counts{facts, activeContested, ready, pending, stale, failed, missing}`、`coverage`。`meta.embedding_model`/`embedding_dim` 在首次成功嵌入/显式 rebuild 时 pin。
+- `reindexKnowledge(root, params, {embedding, fetchImpl})`：`status`（只读统计）、`embeddings`（补齐缺失/stale/failed；model/dimension mismatch 拒绝并提示 rebuild）、`rebuild`（需要 `confirm:true`，清空并重建所有 active/contested 事实的向量、按 pin 模型/维度）。三个 action 都返回 `root`、`dbPath`、`lastIndexedAt`，status 另含 `vector.loaded/error`、`pinnedModel/pinnedDim`、`counts{facts, activeContested, ready, pending, stale, failed, missing}`、`coverage`。`meta.last_indexed_at` 在一轮向量写入完全成功后更新（`reindex embeddings`/`rebuild` 需 `failed === 0`；`search` 的惰性补齐批次成功时也更新），有失败的 reindex 不会刷新该时间；`meta.embedding_model`/`embedding_dim` 在首次成功嵌入/显式 rebuild 时 pin。
 - `search` 历史默认隐藏 superseded/retracted（需 `includeHistory`）；`get` 的 `include` 支持 `sources,links,history,aliases,relations`（默认全部基础字段；`history` 才带同 entity+predicate 版本链）。
 
 ## 7. 工具与门控（`index.js`）
@@ -74,18 +75,18 @@
 
 ## 8. CLI（`bin/knowledge.js`）
 
-- 通用参数：`--root <dir>`、`--json`、`--help`、`--version`（先于空位置参数处理）；`--input <file|->` 只接受文件路径或 stdin `-`（不支持内联 JSON）；`--yes` 用于 `write` 的 confirm（retract / >20 条，与 `writeKnowledge` 和工具层一致）与 `purge`/`reindex --rebuild`。
-- 子命令：`init`、`status`、`search`、`get`、`write`、`capture`、`consolidate list|resolve`、`history`、`export --out`、`reindex [--embeddings|--rebuild --yes]`、`import-docs <path...>`、`purge --yes`；`write`/`capture` 在已有库的上层目录或当前目录自动初始化，其余命令需先 `init`（或 `--root` 指向已初始化项目根）。
+- 通用参数：`--root <dir>`、`--json`、`--help`、`--version`（先于空位置参数处理）；`--input <file|->` 只接受文件路径或 stdin `-`（不支持内联 JSON）；`--yes` 用于 `write` 的 confirm（retract / >20 条，与 `writeKnowledge` 和工具层一致）、`consolidate resolve`（>20 条）与 `purge`/`reindex --rebuild`。
+- 子命令：`init`、`status`、`search`、`get`、`write`、`capture`、`consolidate list|resolve [--yes]`、`history`、`export --out`、`reindex [--embeddings|--rebuild --yes]`、`import-docs <path...>`、`purge --yes`；`write`/`capture` 在已有库的上层目录或当前目录自动初始化，其余命令需先 `init`（或 `--root` 指向已初始化项目根）。
 - embedding：`--embedding-base-url/--embedding-api-key/--embedding-model/--embedding-dimensions` 或 `KNOWLEDGE_EMBEDDING_*` 环境变量；CLI 不读/写 DSH profile；只对使用 embedding 的命令（`search`、`reindex --embeddings|--rebuild`）生效。
 - 退出码：0 成功；1 数据/依赖/知识库错误（含 `NOT_INITIALIZED`、无 embedding 时 `reindex --embeddings` 的 `CONFIG_REQUIRED`、`reindex` 有失败项时打印 JSON/摘要后 `exitCode=1`）；2 参数用法错误（空命令、未知命令/选项、缺少必填参数、`--rebuild` 无 `--yes`、`purge` 无 `--yes` 等）。参数校验（缺 `--input`、缺 `--out`、缺 query/id 等）在打开 DB 前执行。
-- 文本输出为摘要（`search` 列事实 id/实体/predicate/value/status/matchedBy/score/来源/向量状态；`status` 一行计数；`write` 计数）；`--json` 输出完整 JSON。
+- 文本输出为摘要（`search` 列事实 id/实体/predicate/value/status/matchedBy/score/来源/向量状态；`status` 顺序输出 `ok`、`root=…`、`db=…`、`lastIndexedAt=…` 与计数；`reindex status` 也会输出 root/db/lastIndexedAt；`write` 计数）；`--json` 输出完整 JSON。
 
 ## 9. 设置页与只读知识浏览器（Typert remote）
 
 - 设置页（`plugins.bundle.config` / `plugins.row.config`，key 分别 `@caleee/dsh-knowledge` 与 `@caleee/dsh-knowledge#dsh-knowledge`）用 `configForms.get('dsh-knowledge')` 读写 volatile 字段，`workspaces.list` 列工作区，`uiWorkspace.pickDirectory()` 选择目录。
 - 项目区：勾选工作区（`enabledProjects`）；覆盖语义同 `isPathWithin`（父目录条目覆盖子目录）；勾选子项时若已有祖先条目则保持覆盖，不新增重复；取消勾选只移除**精确匹配**的配置条目，不会误删覆盖该路径的父目录条目（由 `withProjectRemoved` 与 UI 测试保证）；已配置目录另列可移除；只读状态（`snapshot.writable===false`）禁用保存。要停用被父条目覆盖的子目录，需先移除父条目、再添加希望保留的子项。
-- Embedding 区：baseUrl、apiKey（password）、model、可选 dimensions；保存按字段 `settings.set(key, value)`；测试连接在浏览器内 `fetch(baseUrl + '/embeddings', {model, input:[...], dimensions?})`，只验证并显示维度/错误，不写库、不保存 key。保存/测试状态 `saved/saveFailed/embeddingSaved/testOk/testFailed` 等本地化。
-- 只读浏览器：**已实现**，走 DSH 公开 Typert remote 协议。Host 导出 `KnowledgeBrowserService`（`overview/browse/detail`，均单参数 `request`），用 manual marker `@deepseek-ai/dsh-typert-protocol/remote-methods` 声明 direct 方法，`typertRemote = { service, serviceKey:'remote:knowledgeBrowser', namespace:'knowledgeBrowser' }`，`ctx.provide('remote:knowledgeBrowser', service)`；Client `ctx.remote.$mount` 挂载三个 descriptor，参数用 strict `REQUEST_CODEC`（plain JSON-safe object，深度≤32），`inject` 声明 `@deepseek-ai/dsh-api-gateway` 与 `remote`。面板读取选中已启用项目的库：`overview` 返回初始化状态、项目根、embedding pin/匹配/计数；`browse` 只用 `mode:'fts'` 检索（支持 `query`、`limit` 1..50、`includeHistory`）；`detail` 读取单条事实/实体详情（含来源、链接、版本链、别名与审计，`relationDepth:2`）。三个方法都先经 `resolveBrowserProject` 校验 `enabledProjects`，不写事实/向量/审计；`model_mismatch`/维度不一致在面板显示需 rebuild。缺少 remote 服务时显示 `browserUnavailable` 与 CLI 提示。
+- Embedding 区：baseUrl、apiKey（password）、model、可选 dimensions；apiKey **不回显到界面**：已保存时只显示“已配置”，输入框初始为空并提示“留空保留已保存的 key”，保存时仅在输入非空时更新 `embeddingApiKey`，输入框空白保持原 key，成功后清空输入；已配置时另有“清除已保存的 key”按钮提交空串。保存按字段 `settings.set(key, value)`；测试连接在浏览器内 `fetch(baseUrl + '/embeddings', {model, input:[...], dimensions?})`，优先用输入框 key 否则用已保存 key，成功显示维度、并附加耗时（`· N ms`，成功/失败都有），不写库、不保存 key。保存/测试状态 `saved/saveFailed/embeddingSaved/testOk/testFailed` 等本地化。
+- 只读浏览器：**已实现**，走 DSH 公开 Typert remote 协议。Host 导出 `KnowledgeBrowserService`（`overview/browse/detail`，均单参数 `request`），用 manual marker `@deepseek-ai/dsh-typert-protocol/remote-methods` 声明 direct 方法，`typertRemote = { service, serviceKey:'remote:knowledgeBrowser', namespace:'knowledgeBrowser' }`，`ctx.provide('remote:knowledgeBrowser', service)`；Client `ctx.remote.$mount` 挂载三个 descriptor，参数用 strict `REQUEST_CODEC`（plain JSON-safe object，深度≤32），`inject` 声明 `@deepseek-ai/dsh-api-gateway` 与 `remote`。面板读取选中已启用项目的库：`overview` 返回初始化状态、项目根、embedding pin/匹配/计数/`lastIndexedAt`；`browse` 只用 `mode:'fts'` 检索（支持 `query`、`limit` 1..50、`includeHistory`）；`detail` 读取单条事实/实体详情（含来源、链接、版本链、别名与审计，`relationDepth:2`）。面板同时显示 embedding 匹配状态与 `Last indexed`（`lastIndexedAt`，无则 `—`）。三个方法都先经 `resolveBrowserProject` 校验 `enabledProjects`，不写事实/向量/审计；`model_mismatch`/维度不一致在面板显示需 rebuild。缺少 remote 服务时显示 `browserUnavailable` 与 CLI 提示。
 - 测试连接可能受 CORS 影响：文案明确“从当前浏览器直接请求，可能被 CORS 拦截”；失败只提示，不影响已保存配置。
 
 ## 10. 导出与 import-docs
@@ -111,9 +112,9 @@
 - 只读浏览器通过公开 Typert remote（`remote:knowledgeBrowser`）实现，无自建 HTTP 服务、不改 profile、不写库；宿主未挂载该服务或缺少 `@deepseek-ai/dsh-api-gateway` 时面板降级为不可用提示与 CLI 指引。
 - 向量不跨模型/维度混用；`model_mismatch` / `DIMENSIONS_MISMATCH` 明确报错，需 `rebuild --confirm`。
 - 单写者/并发：WAL + `BEGIN IMMEDIATE` + busy_timeout 5000；无跨进程队列/锁表；极高并发写入可能 `SQLITE_BUSY` 并转为 `KnowledgeError`。
-- embedding `apiKey` 存在 profile 配置中（`~/.dsh/profiles/...`），CLI 只从环境/参数读取；代码/日志/审计/导出不含 key；`testConnection` 从浏览器直连端点，受 CORS 约束。
-- 来源摘录 500 字符上限、候选 20 条/次、候选 text 2000 字符上限、FTS trigram <3 字回退 LIKE（短词召回可能较宽）。
-- 语义关系端点只支持 entity/fact 节点；关系遍历深度最大 4；无跨项目全局库、无多人合并、无自动 rerank。
+- embedding `apiKey` 存在 profile 配置中（`~/.dsh/profiles/...`），CLI 只从环境/参数读取；设置页不把已保存 key 放进输入框/DOM，空白保存保留原 key，可显式清除；代码/日志/审计/导出不含 key；`testConnection` 从浏览器直连端点，优先输入 key 否则已保存 key，并显示耗时，受 CORS 约束。
+- 来源摘录 500 字符上限、候选 20 条/次、候选 text 2000 字符上限；FTS trigram 查询/索引做 NFKC+小写归一化，<3 字改为 JS 归一化包含匹配（短词召回可能较宽；`similarFacts` 仍用 LIKE）。
+- 语义关系端点只支持 entity/fact 节点；关系遍历深度最大 4；无跨项目全局库、无多人合并；默认不自动 rerank，仅库级 `searchKnowledge` 支持可选 `rerank` 钩子（工具与 CLI 不启用）。
 - `knowledge export` 仅当前项目 SQLite 的确定性快照，不与 Markdown 双向同步；编辑导出文件不会回写知识库。
 - `knowledge_get`/`search` 的 `asOf`（recorded_at≤）与 `validAt`（valid_from≤t 且 (valid_to 为空或 >t)）语义不同；`asOf` 不用于“当时有效”，请用 `validAt`。
 - CLI 与插件不调用系统 `git`；`.agents/knowledge/` 的忽略交给 Project Steward；purge 清空实体/事实/候选/来源/向量等数据表，保留 DB 文件、schema 与唯一一条 `purge` 审计（之前的历史审计随清空被移除）。测试覆盖以真实临时 SQLite 进行，无外部网络依赖（embedding 用 mock HTTP）。
@@ -125,10 +126,10 @@
 node --test packages/dsh-knowledge/tests/*.test.mjs
 ```
 
-- `tests/lib.test.mjs`（12 项）：init/发现/门控、WAL/路径边界、写/合并/supersede/双时态/短查询、links/retract 审计、candidate/consolidate resolve 批量确认/100 上限/dryRun、实体软合并迁移/审计/异类拒绝、embedding 客户端（mock HTTP 5xx 重试、401/维度不符/模型切换/降级）、惰性向量补齐成功与失败、export/import-docs、purge 保留 DB 与审计。
+- `tests/lib.test.mjs`（13 项）：init/发现/门控、WAL/schema 过新拒绝/路径边界、写/合并/supersede/双时态/短查询、links/retract 审计、candidate/consolidate resolve 批量确认/100 上限/dryRun、实体软合并迁移/审计/异类拒绝、embedding 客户端（mock HTTP 5xx 重试、401/维度不符/模型切换/降级）、惰性向量补齐成功与失败、export/import-docs、purge 保留 DB 与审计、查询 NFKC/大小写归一化 + 可选 rerank 钩子（排序/未知 ID 失败）+ reindex status 的 root/dbPath/lastIndexedAt 与 `last_indexed_at` 写入。
 - `tests/plugin.test.mjs`（7 项）：Config/skill、项目门控/resync、工具写入-检索流（含嵌套 cwd `knowledge_reindex` 回归、未初始化启用子项目六个读侧工具与 remote 浏览器不回落外层库）、skill/README 枚举与工具 schema 一致性及 neutral embedding 示例、capture/consolidate 工具流、turn-stopping hook（冷却/不写库/子代理跳过）、只读 remote 服务（`remote:knowledgeBrowser` 绑定、方法集合仅 overview/browse/detail、启用项目门控与读回详情）。
-- `tests/cli.test.mjs`（5 项）：help/version/usage/NOT_INITIALIZED、init/status、write/search/get/history/dry-run、capture/consolidate/export/import-docs/purge 全流程、embedding env 降级/退出码。
-- `tests/ui.test.mjs`（6 项）：client 仅用公开 UI 面/只读浏览器/无写操作/无自建路由/API key 不渲染、remote descriptor 与 strict codec/callRemote 解包、项目开关父子条目、locale 元数据、入口写入边界与文件存在/语法检查。
+- `tests/cli.test.mjs`（5 项）：help/version/usage/NOT_INITIALIZED、init/status（含 root/dbPath/lastIndexedAt 的 JSON 与文本输出）、write/search/get/history/dry-run、capture/consolidate/export/import-docs/purge 全流程、embedding env 降级/退出码。
+- `tests/ui.test.mjs`（7 项）：client 仅用公开 UI 面/只读浏览器/无写操作/无自建路由/API key 不渲染、remote descriptor 与 strict codec/callRemote 解包、项目开关父子条目、locale 元数据、入口写入边界与文件存在/语法检查、保存的 key 不进 DOM + 空白保留 + 测试耗时/上次索引时间源码断言。
 - 全仓门禁：`pnpm test`（含其它包）、`pnpm pack:check`、`pnpm release:check`；真实隔离 profile e2e（headless + 浏览器）见执行记录。
 
 ## 15. 设计依据

@@ -14,7 +14,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 export const KNOWLEDGE_DIR_REL = '.agents/knowledge'
 export const KNOWLEDGE_DB_REL = `${KNOWLEDGE_DIR_REL}/knowledge.db`
 export const MAX_EXCERPT = 500
@@ -37,6 +37,10 @@ export function sha256(value) { return createHash('sha256').update(String(value)
 function json(value) { return JSON.stringify(value) }
 function parseJson(value, fallback = null) { try { return value ? JSON.parse(value) : fallback } catch { return fallback } }
 function safeString(value) { return value == null ? '' : String(value) }
+/** Shared query/index normalisation for FTS5 and short-query fallback matching. */
+export function normalizeSearchText(value) {
+  return safeString(value).normalize('NFKC').toLowerCase()
+}
 
 // ---------------------------------------------------------------------------
 // Paths and project gating
@@ -275,10 +279,12 @@ export function openKnowledgeDb(root, { create = false } = {}) {
     db.__knowledgeVectorLoaded = vector.loaded
     applySchema(db)
     const meta = getMeta(db)
-    if (meta.schema_version && Number(meta.schema_version) > SCHEMA_VERSION) {
+    const schemaVersion = Number(meta.schema_version || 0)
+    if (schemaVersion > SCHEMA_VERSION) {
       throw new KnowledgeError(`知识库 schema_version=${meta.schema_version} 高于当前支持的 ${SCHEMA_VERSION}`, 'SCHEMA_TOO_NEW')
     }
     if (!meta.schema_version) setMeta(db, 'schema_version', SCHEMA_VERSION)
+    else if (schemaVersion < SCHEMA_VERSION) rebuildSearchIndexes(db)
     if (!meta.created_at) setMeta(db, 'created_at', nowIso())
     if (vector.loaded) {
       const dim = vectorDim(db)
@@ -396,7 +402,7 @@ function syncFactFts(db, factId, now = nowIso()) {
   db.prepare('DELETE FROM facts_fts WHERE fact_id=?').run(factId)
   if (!row) return
   db.prepare('INSERT INTO facts_fts(fact_id, entity_id, entity_name, predicate, value, detail) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(row.id, row.entity_id, row.entity_name, row.predicate, row.value, row.detail ?? '')
+    .run(row.id, row.entity_id, normalizeSearchText(row.entity_name), normalizeSearchText(row.predicate), normalizeSearchText(row.value), normalizeSearchText(row.detail ?? ''))
 }
 
 function syncEntityFts(db, entityId) {
@@ -404,7 +410,21 @@ function syncEntityFts(db, entityId) {
   db.prepare('DELETE FROM entities_fts WHERE entity_id=?').run(entityId)
   if (!row) return
   db.prepare('INSERT INTO entities_fts(entity_id, name, type, summary) VALUES (?, ?, ?, ?)')
-    .run(row.id, row.name, row.type, row.summary ?? '')
+    .run(row.id, normalizeSearchText(row.name), normalizeSearchText(row.type), normalizeSearchText(row.summary ?? ''))
+}
+
+function rebuildSearchIndexes(db) {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    db.exec('DELETE FROM facts_fts; DELETE FROM entities_fts;')
+    for (const row of db.prepare('SELECT id FROM facts ORDER BY id').all()) syncFactFts(db, row.id)
+    for (const row of db.prepare('SELECT id FROM entities ORDER BY id').all()) syncEntityFts(db, row.id)
+    setMeta(db, 'schema_version', SCHEMA_VERSION)
+    db.exec('COMMIT')
+  } catch (err) {
+    try { db.exec('ROLLBACK') } catch {}
+    throw err
+  }
 }
 
 function vectorStateStatus(db, factId) {
@@ -1042,11 +1062,10 @@ function statusesFromParams(params) {
   return active
 }
 
-function likeEscape(text) { return String(text).replace(/[\\%_]/g, (m) => `\\${m}`) }
-
 function ftsQueryFrom(terms) {
   return terms.map((term) => `"${String(term).replace(/"/g, '""')}"`).join(' OR ')
 }
+function likeEscape(text) { return String(text).replace(/[\\%_]/g, (m) => `\\${m}`) }
 
 function loadFactRowsByIds(db, ids, filters) {
   if (!ids.length) return []
@@ -1061,7 +1080,8 @@ function loadFactRowsByIds(db, ids, filters) {
 }
 
 function ftsSearchFacts(db, query, filters, limit = 40) {
-  const terms = String(query || '').trim().split(/\s+/).filter(Boolean)
+  const normalizedQuery = normalizeSearchText(query).trim()
+  const terms = normalizedQuery.split(/\s+/).filter(Boolean)
   const { where, args } = filters
   const baseWhere = [...where]
   const baseArgs = [...args]
@@ -1070,8 +1090,8 @@ function ftsSearchFacts(db, query, filters, limit = 40) {
       ${baseWhere.length ? `WHERE ${baseWhere.join(' AND ')}` : ''} ORDER BY f.recorded_at DESC, f.id DESC LIMIT ?`).all(...baseArgs, limit)
     return rows.map((row, i) => ({ row, rank: i + 1 }))
   }
-  const needsLike = terms.some((t) => Array.from(t).length < 3) || String(query).trim().length < 3
-  if (!needsLike) {
+  const short = terms.some((term) => Array.from(term).length < 3) || normalizedQuery.length < 3
+  if (!short) {
     try {
       const match = ftsQueryFrom(terms)
       const sqlWhere = [...baseWhere, 'facts_fts MATCH ?']
@@ -1081,33 +1101,43 @@ function ftsSearchFacts(db, query, filters, limit = 40) {
       const rows = db.prepare(sql).all(...baseArgs, match, limit)
       return rows.map((row, i) => ({ row, rank: i + 1 }))
     } catch {
-      // fall through to LIKE on unusual FTS syntax
+      // fall through to normalised substring matching on unusual FTS syntax
     }
   }
-  const likeParts = terms.map((term) => {
-    const like = `%${likeEscape(term)}%`
-    baseArgs.push(like, like, like, like, like)
-    return `(f.value LIKE ? ESCAPE '\\' OR f.detail LIKE ? ESCAPE '\\' OR f.predicate LIKE ? ESCAPE '\\' OR e.name LIKE ? ESCAPE '\\' OR e.summary LIKE ? ESCAPE '\\')`
-  })
-  const rows = db.prepare(`SELECT f.*, e.name AS entity_name, e.type AS entity_type FROM facts f JOIN entities e ON e.id=f.entity_id
-    WHERE ${[...baseWhere, ...likeParts].join(' AND ')} ORDER BY f.recorded_at DESC, f.id DESC LIMIT ?`).all(...baseArgs, limit)
-  return rows.map((row, i) => ({ row, rank: i + 1 }))
+  // Short terms cannot use the trigram tokenizer. Fall back to NFKC + lowercase
+  // matching over the same text口径 as the FTS index (raw columns stay for display).
+  const rows = db.prepare(`SELECT f.*, e.name AS entity_name, e.type AS entity_type, e.summary AS entity_summary FROM facts f JOIN entities e ON e.id=f.entity_id
+    ${baseWhere.length ? `WHERE ${baseWhere.join(' AND ')}` : ''} ORDER BY f.recorded_at DESC, f.id DESC`).all(...baseArgs)
+  const matched = []
+  for (const row of rows) {
+    const haystack = normalizeSearchText([row.value, row.detail, row.predicate, row.entity_name, row.entity_summary].map((value) => value ?? '').join('\n'))
+    if (!terms.every((term) => haystack.includes(term))) continue
+    matched.push({ row, rank: matched.length + 1 })
+    if (matched.length >= limit) break
+  }
+  return matched
 }
 
 function entitySearch(db, query, types = null, limit = 10) {
-  const terms = String(query || '').trim().split(/\s+/).filter(Boolean)
+  const normalizedQuery = normalizeSearchText(query).trim()
+  const terms = normalizedQuery.split(/\s+/).filter(Boolean)
   if (!terms.length) return []
-  const needsLike = terms.some((t) => Array.from(t).length < 3)
-  if (!needsLike) {
+  const short = terms.some((term) => Array.from(term).length < 3) || normalizedQuery.length < 3
+  if (!short) {
     try {
       const match = ftsQueryFrom(terms)
       return db.prepare(`SELECT e.* FROM entities_fts JOIN entities e ON e.id=entities_fts.entity_id WHERE entities_fts MATCH ? ${types ? 'AND e.type=?' : ''} LIMIT ?`).all(...(types ? [match, types, limit] : [match, limit]))
     } catch {}
   }
-  const clauses = terms.map(() => `(e.name LIKE ? ESCAPE '\\' OR e.summary LIKE ? ESCAPE '\\')`)
-  const args = []
-  for (const term of terms) { const like = `%${likeEscape(term)}%`; args.push(like, like) }
-  return db.prepare(`SELECT e.* FROM entities e WHERE ${clauses.join(' AND ')} ${types ? 'AND e.type=?' : ''} LIMIT ?`).all(...(types ? [...args, types, limit] : [...args, limit]))
+  const rows = db.prepare(`SELECT e.* FROM entities e ${types ? 'WHERE e.type=?' : ''} ORDER BY e.updated_at DESC, e.id ASC`).all(...(types ? [types] : []))
+  const matched = []
+  for (const row of rows) {
+    const haystack = normalizeSearchText([row.name, row.summary].map((value) => value ?? '').join('\n'))
+    if (!terms.every((term) => haystack.includes(term))) continue
+    matched.push(row)
+    if (matched.length >= limit) break
+  }
+  return matched
 }
 
 // ---------------------------------------------------------------------------
@@ -1335,6 +1365,7 @@ async function lazyBackfillVectors(db, conn, config, { limit = 8, fetchImpl, tim
       storeVector(db, targets[i].row.id, vec, { model: config.model, dim: vec.length, textHash: targets[i].textHash })
     }
     if (!getMeta(db).embedding_text_version) setMeta(db, 'embedding_text_version', EMBEDDING_TEXT_VERSION)
+    setMeta(db, 'last_indexed_at', nowIso())
     db.exec('COMMIT')
     return { attempted: targets.length, embedded: targets.length }
   } catch (err) {
@@ -1388,7 +1419,32 @@ export async function searchKnowledge(root, params = {}, options = {}) {
       vector = { status: 'disabled', reason: mode === 'hybrid' || mode === 'vector' ? '未配置 embedding，已降级 FTS5' : '未配置 embedding' }
     }
     const merged = vecItems.length ? rrfMerge(ftsItems, vecItems) : ftsItems.map((item) => ({ row: item.row, score: 1 / (60 + item.rank), matchedBy: new Set(['fts']) }))
-    const results = merged.slice(0, limit).map((entry) => {
+    let selected = merged
+    if (typeof options.rerank === 'function' && merged.length) {
+      const candidates = merged.map((entry) => {
+        const byVector = entry.matchedBy.has('vector')
+        return {
+          ...factSummary(entry.row),
+          score: Math.round(entry.score * 1e6) / 1e6,
+          matchedBy: byVector ? (entry.matchedBy.has('fts') ? 'both' : 'vector') : 'fts',
+        }
+      })
+      const ranked = await options.rerank(query, candidates)
+      if (!Array.isArray(ranked)) throw new KnowledgeError('rerank 钩子必须返回候选数组', 'INVALID_ARGS')
+      const byId = new Map(merged.map((entry) => [entry.row.id, entry]))
+      const seen = new Set()
+      selected = []
+      for (const item of ranked) {
+        const id = typeof item === 'string' ? item : (item && typeof item === 'object' ? item.id : null)
+        const base = typeof id === 'string' ? byId.get(id) : null
+        if (!base) throw new KnowledgeError('rerank 钩子返回了未知的候选 id', 'INVALID_ARGS')
+        if (seen.has(id)) continue
+        seen.add(id)
+        const nextScore = item && typeof item === 'object' && item.score != null && Number.isFinite(Number(item.score)) ? Number(item.score) : base.score
+        selected.push({ ...base, score: nextScore })
+      }
+    }
+    const results = selected.slice(0, limit).map((entry) => {
       const byVector = entry.matchedBy.has('vector')
       return {
         ...attachFactExtras(db, entry.row, params.withRelations === true || params.with_relations === true),
@@ -1412,7 +1468,12 @@ export async function reindexKnowledge(root, params = {}, options = {}) {
       const counts = { facts: db.prepare('SELECT COUNT(*) AS n FROM facts').get().n, activeContested: db.prepare("SELECT COUNT(*) AS n FROM facts WHERE status IN ('active','contested')").get().n, ready: 0, pending: 0, stale: 0, failed: 0, missing: 0 }
       for (const row of db.prepare('SELECT status, COUNT(*) AS n FROM vector_state GROUP BY status').all()) counts[row.status] = row.n
       counts.missing = Math.max(0, counts.facts - db.prepare('SELECT COUNT(*) AS n FROM vector_state').get().n)
-      return { ok: true, action, vector: { loaded: conn.vector.loaded, error: conn.vector.error ?? null }, pinnedModel: meta.embedding_model ?? null, pinnedDim: vectorDim(db), embeddingTextVersion: meta.embedding_text_version ?? null, counts, coverage: counts.facts ? Math.round((counts.ready / counts.facts) * 1000) / 1000 : 1 }
+      return {
+        ok: true, action, root: conn.root, dbPath: conn.dbPath, lastIndexedAt: meta.last_indexed_at ?? null,
+        vector: { loaded: conn.vector.loaded, error: conn.vector.error ?? null },
+        pinnedModel: meta.embedding_model ?? null, pinnedDim: vectorDim(db), embeddingTextVersion: meta.embedding_text_version ?? null,
+        counts, coverage: counts.facts ? Math.round((counts.ready / counts.facts) * 1000) / 1000 : 1,
+      }
     }
     const config = normalizeEmbeddingConfig(options.embedding ?? params.embedding ?? null)
     if (!config) throw new KnowledgeError('未配置 embedding；请在插件设置页/CLI embedding 环境变量中配置 baseUrl 与 model', 'CONFIG_REQUIRED')
@@ -1471,7 +1532,13 @@ export async function reindexKnowledge(root, params = {}, options = {}) {
         for (const { row, textHash } of batch) setVectorState(db, { factId: row.id, status: 'failed', model: config.model, dimension: vectorDim(db), textHash, error: sanitizeError(err) })
       }
     }
-    return { ok: failed === 0, action, embedded, failed, total: targets.length, errors: errors.slice(0, 3), pinnedModel: getMeta(db).embedding_model ?? null, pinnedDim: vectorDim(db) }
+    if (failed === 0) setMeta(db, 'last_indexed_at', nowIso())
+    return {
+      ok: failed === 0, action, root: conn.root, dbPath: conn.dbPath,
+      embedded, failed, total: targets.length, errors: errors.slice(0, 3),
+      pinnedModel: getMeta(db).embedding_model ?? null, pinnedDim: vectorDim(db),
+      lastIndexedAt: getMeta(db).last_indexed_at ?? null,
+    }
   } finally { conn.close() }
 }
 

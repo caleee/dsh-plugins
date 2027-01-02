@@ -446,3 +446,50 @@ test('purge requires confirmation and removes all knowledge including vector row
     } finally { conn.close() }
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
+
+test('search normalises full-width/case queries, supports optional rerank, and status reports location/time', async () => {
+  const root = tmpRoot()
+  try {
+    initKnowledge(root)
+    const first = writeKnowledge(root, makeFact({ type: 'decision', name: 'SQLite 内核' }, 'decision', 'Self-Hosted Engine', { source: src('n:1') }))
+    const second = writeKnowledge(root, makeFact({ type: 'decision', name: '数据库' }, 'decision', 'PostgreSQL 备选', { source: src('n:2') }))
+    const id1 = first.facts[0]
+    const id2 = second.facts[0]
+    // FTS index and queries share NFKC + lowercase normalisation.
+    const full = await searchKnowledge(root, { query: 'ＳＥＬＦ-ＨＯＳＴＥＤ', mode: 'fts', limit: 5 })
+    assert.deepEqual(full.results.map((row) => row.id), [id1])
+    const ascii = await searchKnowledge(root, { query: 'ｓｑｌｉｔｅ', mode: 'fts', limit: 5 })
+    assert.ok(ascii.results.some((row) => row.id === id1))
+    // Short CJK terms use the fallback with the same normalisation.
+    const short = await searchKnowledge(root, { query: '内核', mode: 'fts', limit: 5 })
+    assert.ok(short.results.some((row) => row.id === id1))
+    // The optional hook receives fused candidates with score/matchedBy and may reorder them.
+    let seen = []
+    const reranked = await searchKnowledge(root, { query: 'SQLite 数据库', mode: 'fts', limit: 2 }, {
+      rerank: async (query, candidates) => { seen = candidates; return candidates.slice().reverse() },
+    })
+    assert.equal(seen.length, 2)
+    assert.ok(seen.some((candidate) => candidate.id === id2))
+    assert.ok(seen.every((candidate) => typeof candidate.score === 'number' && ['fts', 'both', 'vector'].includes(candidate.matchedBy)))
+    assert.notEqual(seen[0].id, seen[1].id)
+    assert.equal(reranked.results[0].id, seen[1].id)
+    await assert.rejects(
+      () => searchKnowledge(root, { query: 'SQLite', mode: 'fts' }, { rerank: async () => ['missing'] }),
+      (err) => err.code === 'INVALID_ARGS',
+    )
+    const before = await reindexKnowledge(root, { action: 'status' })
+    assert.equal(before.root, root)
+    assert.match(before.dbPath, /knowledge\.db$/)
+    assert.equal(before.lastIndexedAt, null)
+    const cfg = normalizeEmbeddingConfig({ baseUrl: 'http://embed.test/v1', model: 'm-v1', dimensions: '' })
+    const { fetchImpl } = fakeEmbedding()
+    const rebuilt = await reindexKnowledge(root, { action: 'rebuild', confirm: true }, { embedding: cfg, fetchImpl })
+    assert.equal(rebuilt.root, root)
+    assert.match(rebuilt.dbPath, /knowledge\.db$/)
+    assert.ok(rebuilt.lastIndexedAt)
+    const after = await reindexKnowledge(root, { action: 'status' })
+    assert.equal(after.root, root)
+    assert.equal(after.dbPath, rebuilt.dbPath)
+    assert.equal(after.lastIndexedAt, rebuilt.lastIndexedAt)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})

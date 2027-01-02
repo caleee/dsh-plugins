@@ -299,8 +299,8 @@ async function main() {
       const root = projectRoot(flags)
       const result = await reindexKnowledge(root, { action, confirm: flags.yes === true }, { embedding: embeddingFrom(flags) })
       if (jsonFlag(flags)) printJson(result); else {
-        if (action === 'status') process.stdout.write(`facts=${result.counts.facts} ready=${result.counts.ready} pending=${result.counts.pending} stale=${result.counts.stale} failed=${result.counts.failed} missing=${result.counts.missing} coverage=${result.coverage}; model=${result.pinnedModel ?? '-'} dim=${result.pinnedDim ?? '-'}; sqlite-vec=${result.vector.loaded ? 'ok' : `unavailable (${result.vector.error ?? 'unknown'})`}\n`)
-        else process.stdout.write(`${action}: embedded=${result.embedded}, failed=${result.failed}, total=${result.total}, model=${result.pinnedModel ?? '-'}, dim=${result.pinnedDim ?? '-'}\n`)
+        if (action === 'status') process.stdout.write(`root=${result.root ?? root} db=${result.dbPath ?? '-'} lastIndexedAt=${result.lastIndexedAt ?? '-'}\nfacts=${result.counts.facts} ready=${result.counts.ready} pending=${result.counts.pending} stale=${result.counts.stale} failed=${result.counts.failed} missing=${result.counts.missing} coverage=${result.coverage}; model=${result.pinnedModel ?? '-'} dim=${result.pinnedDim ?? '-'}; sqlite-vec=${result.vector.loaded ? 'ok' : `unavailable (${result.vector.error ?? 'unknown'})`}\n`)
+        else process.stdout.write(`${action}: embedded=${result.embedded}, failed=${result.failed}, total=${result.total}, model=${result.pinnedModel ?? '-'}, dim=${result.pinnedDim ?? '-'}, root=${result.root ?? root}, db=${result.dbPath ?? '-'}, lastIndexedAt=${result.lastIndexedAt ?? '-'}\n`)
       }
       if (action !== 'status' && result.ok === false) {
         process.stderr.write(`knowledge: ${action} 未全部成功：failed=${result.failed}, total=${result.total}${result.errors?.[0] ? `（${result.errors[0]}）` : ''}\n`)
@@ -329,7 +329,7 @@ async function main() {
     if (command === 'status') {
       const root = projectRoot(flags)
       const result = await reindexKnowledge(root, { action: 'status' })
-      if (jsonFlag(flags)) printJson(result); else process.stdout.write(`root=${root}\nfacts=${result.counts.facts} active/contested=${result.counts.activeContested} ready=${result.counts.ready} pending=${result.counts.pending} stale=${result.counts.stale} failed=${result.counts.failed} missing=${result.counts.missing} coverage=${result.coverage}\nmodel=${result.pinnedModel ?? '-'} dim=${result.pinnedDim ?? '-'}; sqlite-vec=${result.vector.loaded ? 'ok' : `unavailable (${result.vector.error ?? 'unknown'})`}\n`)
+      if (jsonFlag(flags)) printJson(result); else process.stdout.write(`root=${result.root ?? root}\ndb=${result.dbPath ?? '-'}\nlastIndexedAt=${result.lastIndexedAt ?? '-'}\nfacts=${result.counts.facts} active/contested=${result.counts.activeContested} ready=${result.counts.ready} pending=${result.counts.pending} stale=${result.counts.stale} failed=${result.counts.failed} missing=${result.counts.missing} coverage=${result.coverage}\nmodel=${result.pinnedModel ?? '-'} dim=${result.pinnedDim ?? '-'}; sqlite-vec=${result.vector.loaded ? 'ok' : `unavailable (${result.vector.error ?? 'unknown'})`}\n`)
       return
     }
 

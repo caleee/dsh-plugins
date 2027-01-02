@@ -47,6 +47,15 @@ test('client exposes the read-only browser control and keeps default-off copy', 
   assert.match(clientSource, /settings\.set\(key, value\)/)
 })
 
+test('client keeps the saved API key out of the DOM and shows latency and last-indexed time', () => {
+  assert.match(clientSource, /Never copy the saved secret into the DOM/)
+  assert.doesNotMatch(clientSource, /setApiKey\(typeof snapshot/)
+  assert.match(clientSource, /apiKeyKeepHint/)
+  assert.match(clientSource, /if \(apiKey\.trim\(\)\) next\.embeddingApiKey/)
+  assert.match(clientSource, /performance\.now\(\)/)
+  assert.match(clientSource, /lastIndexedAt/)
+})
+
 test('locale metadata exists in en and zh and package manifest declares the documented surfaces', () => {
   for (const dict of [en, zh]) {
     assert.equal(typeof dict.meta.title, 'string')

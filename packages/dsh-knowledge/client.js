@@ -47,6 +47,10 @@ window.__ModuleLoader__.load({
         embeddingNote: 'OpenAI-compatible POST {baseURL}/embeddings. Leave empty to use FTS5 only. The API key is saved only in your profile. Test Connection calls the endpoint directly from this browser (it may be blocked by CORS).',
         baseUrl: 'Base URL (e.g. http://127.0.0.1:11434/v1)',
         apiKey: 'API key (optional)',
+        apiKeyConfigured: 'API key configured (stored in your profile).',
+        apiKeyNotConfigured: 'No API key configured.',
+        apiKeyKeepHint: 'Leave blank to keep the current key',
+        clearKey: 'Clear saved key',
         model: 'Embedding model id',
         dimensions: 'Dimensions (optional; empty = detect from first response)',
         saveEmbedding: 'Save embedding settings',
@@ -74,6 +78,7 @@ window.__ModuleLoader__.load({
         browserHistory: 'Version history',
         browserAudit: 'Audit',
         browserPin: 'Pinned embedding',
+        browserLastIndexed: 'Last indexed',
         browserNotPinned: 'No embedding pinned in this database (FTS5 only until first embedding run).',
         browserMatch: 'matches current settings',
         browserMismatch: 'differs from current settings — run knowledge_reindex rebuild',
@@ -105,6 +110,10 @@ window.__ModuleLoader__.load({
         embeddingNote: 'OpenAI 兼容 POST {baseURL}/embeddings；留空则只用 FTS5。API key 只保存在 profile。点“测试连接”会从当前浏览器直接请求该端点（可能受 CORS 限制）。',
         baseUrl: 'Base URL（如 http://127.0.0.1:11434/v1）',
         apiKey: 'API key（可选）',
+        apiKeyConfigured: 'API key 已配置（保存在 profile 中）',
+        apiKeyNotConfigured: '尚未配置 API key',
+        apiKeyKeepHint: '留空表示保留当前 key',
+        clearKey: '清除已保存的 key',
         model: 'Embedding 模型 id',
         dimensions: '维度（可选；留空=按首次响应探测）',
         saveEmbedding: '保存 embedding 设置',
@@ -132,6 +141,7 @@ window.__ModuleLoader__.load({
         browserHistory: '版本历史',
         browserAudit: '审计',
         browserPin: '已 pin 的 embedding',
+        browserLastIndexed: '上次索引',
         browserNotPinned: '当前库尚未 pin 任何 embedding（首次执行 embedding 前只用 FTS5）。',
         browserMatch: '与当前配置匹配',
         browserMismatch: '与当前配置不一致——请执行 knowledge_reindex rebuild',
@@ -369,7 +379,8 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (formLoaded || status !== 'ready') return
         setBaseUrl(typeof snapshot?.value?.embeddingBaseUrl === 'string' ? snapshot.value.embeddingBaseUrl : '')
-        setApiKey(typeof snapshot?.value?.embeddingApiKey === 'string' ? snapshot.value.embeddingApiKey : '')
+        // Never copy the saved secret into the DOM. An empty input means keep the stored key.
+        setApiKey('')
         setModel(typeof snapshot?.value?.embeddingModel === 'string' ? snapshot.value.embeddingModel : '')
         const dim = snapshot?.value?.embeddingDimensions
         setDimensions(typeof dim === 'string' ? dim : (typeof dim === 'number' ? String(dim) : ''))
@@ -382,14 +393,14 @@ window.__ModuleLoader__.load({
         setMessage('saving')
         return Promise.resolve()
           .then(() => save(next))
-          .then((accepted) => setMessage(accepted ? 'saved' : 'saveFailed'))
-          .catch(() => setMessage('saveFailed'))
+          .then((accepted) => { setMessage(accepted ? 'saved' : 'saveFailed'); return accepted === true })
+          .catch(() => { setMessage('saveFailed'); return false })
           .finally(() => { busyRef.current = false; setBusy(false) })
       }, [save])
 
       const commit = useCallback((next) => {
-        if (busyRef.current || pickingRef.current) return
-        persist(next)
+        if (busyRef.current || pickingRef.current) return Promise.resolve(false)
+        return persist(next)
       }, [persist])
 
       const addPicked = useCallback(() => {
@@ -420,26 +431,32 @@ window.__ModuleLoader__.load({
         if (!base || !name) { setTestMessage('testNeed'); return }
         setTesting(true)
         setTestMessage('testing')
+        const savedKey = typeof snapshot?.value?.embeddingApiKey === 'string' ? snapshot.value.embeddingApiKey : ''
+        const effectiveKey = apiKey.trim() || savedKey
+        const startedAt = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()
         const url = `${base}/embeddings`
         const headers = { 'Content-Type': 'application/json' }
-        if (apiKey.trim()) headers.Authorization = `Bearer ${apiKey.trim()}`
+        if (effectiveKey) headers.Authorization = `Bearer ${effectiveKey}`
         const body = { model: name, input: ['knowledge connection test'] }
         const dim = dimensions.trim() === '' ? null : Number(dimensions.trim())
         if (dim && Number.isFinite(dim)) body.dimensions = dim
+        let reported = false
+        const elapsed = () => Math.max(0, Math.round((typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()) - startedAt))
+        const report = (message) => { if (!reported) { reported = true; setTestMessage(`${message} · ${elapsed()} ms`) } }
         Promise.resolve()
           .then(() => fetch(url, { method: 'POST', headers, body: JSON.stringify(body) }))
           .then(async (response) => {
             const json = await response.json().catch(() => ({}))
             const vec = json?.data?.[0]?.embedding
             if (!response.ok || !Array.isArray(vec)) {
-              setTestMessage(`testFailed: HTTP ${response.status}${json?.error?.message ? ` — ${json.error.message}` : ''}`)
+              report(`testFailed: HTTP ${response.status}${json?.error?.message ? ` — ${json.error.message}` : ''}`)
               return
             }
-            setTestMessage(`testOk: ${vec.length} dimensions`)
+            report(`testOk: ${vec.length} dimensions`)
           })
-          .catch((err) => setTestMessage(`testFailed: ${String(err?.message ?? err)}`))
+          .catch((err) => report(`testFailed: ${String(err?.message ?? err)}`))
           .finally(() => setTesting(false))
-      }, [testing, baseUrl, apiKey, model, dimensions])
+      }, [testing, baseUrl, apiKey, model, dimensions, snapshot])
 
       const loadBrowse = useCallback((queryOverride) => {
         if (!browserProject) return
@@ -534,6 +551,8 @@ window.__ModuleLoader__.load({
       const embeddingText = !embeddingInfo ? '' : (embeddingInfo.pinnedModel
         ? `${embeddingInfo.pinnedModel}${embeddingInfo.pinnedDim ? ` · ${embeddingInfo.pinnedDim} dims` : ''} — ${embeddingInfo.requiresRebuild ? t('browserMismatch') : t('browserMatch')}`
         : t('browserNotPinned'))
+      const embeddingLastIndexed = embeddingInfo ? `${t('browserLastIndexed')}: ${embeddingInfo.lastIndexedAt || '—'}` : ''
+      const savedApiKey = typeof snapshot?.value?.embeddingApiKey === 'string' ? snapshot.value.embeddingApiKey : ''
       const browserRows = browserResult && Array.isArray(browserResult.results) ? browserResult.results : []
       const browserList = browserRows.length === 0
         ? h('div', { style: styles.message }, t('browserEmpty'))
@@ -589,7 +608,7 @@ window.__ModuleLoader__.load({
                   onChange: (event) => { setBrowserProject(event.target.value); setBrowserResult(null); setBrowserDetail(null); setBrowserError(''); setBrowserDetailError('') },
                 }, projects.map((p) => h('option', { key: p, value: p }, p))),
               ),
-              embeddingInfo ? h('div', { style: embeddingInfo.requiresRebuild ? styles.warn : styles.message }, `${t('browserPin')}: ${embeddingText}`) : null,
+              embeddingInfo ? h('div', { style: embeddingInfo.requiresRebuild ? styles.warn : styles.message }, `${t('browserPin')}: ${embeddingText} · ${embeddingLastIndexed}`) : null,
               h('div', { style: styles.footer },
                 h('input', {
                   style: { ...styles.input, flex: '1 1 200px', width: 'auto' },
@@ -642,18 +661,28 @@ window.__ModuleLoader__.load({
           h('div', { style: styles.section }, t('embeddingTitle')),
           h('p', { style: styles.note }, t('embeddingNote')),
           field('baseUrl', baseUrl, setBaseUrl, { type: 'text', placeholder: 'http://127.0.0.1:11434/v1' }),
-          field('apiKey', apiKey, setApiKey, { type: 'password', autoComplete: 'off' }),
+          field('apiKey', apiKey, setApiKey, { type: 'password', autoComplete: 'off', placeholder: savedApiKey ? t('apiKeyKeepHint') : '' }),
+          h('div', { style: styles.message }, savedApiKey ? t('apiKeyConfigured') : t('apiKeyNotConfigured')),
           field('model', model, setModel, { type: 'text', placeholder: 'embedding-model' }),
           field('dimensions', dimensions, setDimensions, { type: 'text', inputMode: 'numeric', placeholder: '1024' }),
           h('div', { style: styles.footer },
             h('button', {
               type: 'button', style: { ...styles.button, ...(canEdit ? {} : styles.disabled) }, disabled: !canEdit,
-              onClick: () => { if (canEdit) commit({ embeddingBaseUrl: baseUrl.trim(), embeddingApiKey: apiKey.trim(), embeddingModel: model.trim(), embeddingDimensions: dimensions.trim() }) },
+              onClick: () => {
+                if (!canEdit) return
+                const next = { embeddingBaseUrl: baseUrl.trim(), embeddingModel: model.trim(), embeddingDimensions: dimensions.trim() }
+                if (apiKey.trim()) next.embeddingApiKey = apiKey.trim()
+                commit(next).then((accepted) => { if (accepted) setApiKey('') })
+              },
             }, t('saveEmbedding')),
             h('button', {
               type: 'button', style: { ...styles.button, ...(testing ? styles.disabled : {}) }, disabled: testing,
               onClick: testConnection,
             }, testing ? t('testing') : t('testConnection')),
+            savedApiKey ? h('button', {
+              type: 'button', style: { ...styles.button, ...(canEdit ? {} : styles.disabled) }, disabled: !canEdit,
+              onClick: () => { if (canEdit) commit({ embeddingApiKey: '' }).then((accepted) => { if (accepted) setApiKey('') }) },
+            }, t('clearKey')) : null,
           ),
           testMessage ? h('div', { style: styles.message }, testMessageText(testMessage, t)) : null,
         ),
