@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增市场型插件 `@caleee/dsh-commit-message`（开发版，尚未发布）：自包含内置 `commit-message` commit 规范判据（Conventional Commits，Type 英文 / 中文描述 / 禁 emoji；与 skills 仓同名 skill 内容一致，以更低 rank 优先注册为 bundled runtime skill，不改动其他 agent 的 skill 分发）。
+- 隐藏观察者：仅对**成功**的 shell `git commit`（bash 等 shell 工具）在提交后按仓库开关自动 `git push`；支持 `git -C`、`cd` 链、多个仓库一次提交；不拦截/不改写任何工具参数或输出。
+- 仓库开关 `pushRepos`（volatile，默认空 = 不自动推送）：插件设置页以显式目录列表展示已配置条目，可从工作区快速添加、通过目录选择器添加并逐条移除，保存后即时生效；宿主把每个条目用 `git rev-parse --show-toplevel` 归一到所在仓库根（子目录启用所属仓库，父目录不启用独立嵌套仓库）。
+- 推送规则：有上游用 `git push`；无上游但有 `origin` 时用 `git push -u origin HEAD`；无 `origin` 或 git 失败返回缓存错误并 `steer` 主会话一次（同会话同仓库同错误去重；子代理只 `warn` 不 `steer`）；同仓库 push 串行执行；observer 自身异常只 warn，不影响工具调用。
+- 附带 `client.js` 设置页（`plugins.bundle.config` / `plugins.row.config` + `configForms` + `uiWorkspace` 目录选择）、README、`docs/DETAIL.md`、locale（en/zh）、icon、LICENSE 与 lib/plugin 测试（31 项）。
+
 ## [@caleee/dsh-repo-guard@0.1.0] - 2027-01-01
 
 ### Added

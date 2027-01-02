@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Commit Message — 提交规范与按仓库提交后自动推送",
+    "description": "自包含的 commit-message skill（Conventional Commits：Type 英文、subject/body 中文、禁 emoji、写 why）加上按仓库配置的自动推送开关：在已配置的仓库中，agent 成功执行 git commit 后插件自动 git push（无上游时若已配置 origin 则 git push -u origin HEAD）。默认全部关闭；推送失败只提醒，不影响提交本身。",
+    "detail": "docs/DETAIL.md"
+  }
+}

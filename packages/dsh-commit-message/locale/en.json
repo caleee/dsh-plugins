@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Commit Message — Conventional Commits + auto-push per repo",
+    "description": "Self-contained commit-message skill (Conventional Commits: English type, Chinese subject/body, no emoji, explain why) plus an opt-in per-repository push switch: after a successful agent git commit in a configured repository, the plugin runs git push (when no upstream exists, git push -u origin HEAD if origin is configured). Off by default; push failures are reported without affecting the commit.",
+    "detail": "docs/DETAIL.md"
+  }
+}

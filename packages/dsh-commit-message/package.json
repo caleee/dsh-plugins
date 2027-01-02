@@ -1,0 +1,78 @@
+{
+  "name": "@caleee/dsh-commit-message",
+  "version": "0.0.0",
+  "description": "DeepSeek Harness market plugin for Conventional Commits guidance plus optional per-repository auto-push after a successful agent git commit: an embedded commit-message skill, a settings-page repository switch, and a tools/result observer that pushes opted-in repositories.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "caleee",
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "git",
+    "commit",
+    "commit-message",
+    "conventional-commits",
+    "push"
+  ],
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib.js",
+    "skill",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": ">=0.4.0-rc.2 <0.5.0",
+    "@deepseek-ai/schemastery": ">=3.21.0 <4"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-llm": "0.4.0-rc.2",
+    "@deepseek-ai/schemastery": "3.21.0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/caleee/dsh-plugins.git",
+    "directory": "packages/dsh-commit-message"
+  },
+  "homepage": "https://github.com/caleee/dsh-plugins/tree/main/packages/dsh-commit-message#readme",
+  "bugs": {
+    "url": "https://github.com/caleee/dsh-plugins/issues"
+  }
+}

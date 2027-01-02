@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-commit-message
+      name: '@caleee/dsh-commit-message'
