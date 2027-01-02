@@ -44,7 +44,7 @@ window.__ModuleLoader__.load({
         already: 'That directory is already covered by an enabled entry.',
         pickFailed: 'Could not open the directory picker. Please retry.',
         embeddingTitle: 'Embedding (profile-global)',
-        embeddingNote: 'OpenAI-compatible POST {baseURL}/embeddings. Leave empty to use FTS5 only. The API key is saved only in your profile. Test Connection calls the endpoint directly from this browser (it may be blocked by CORS).',
+        embeddingNote: 'OpenAI-compatible POST {baseURL}/embeddings. Leave empty to use FTS5 only. The API key stays in your profile and is never sent to this browser. Test Connection runs on the DSH Host and uses the saved key when the field is blank.',
         baseUrl: 'Base URL (e.g. http://127.0.0.1:11434/v1)',
         apiKey: 'API key (optional)',
         apiKeyConfigured: 'API key configured (stored in your profile).',
@@ -107,7 +107,7 @@ window.__ModuleLoader__.load({
         already: '该目录已被已启用的条目覆盖。',
         pickFailed: '无法打开目录选择器，请重试。',
         embeddingTitle: 'Embedding（profile 级全局配置）',
-        embeddingNote: 'OpenAI 兼容 POST {baseURL}/embeddings；留空则只用 FTS5。API key 只保存在 profile。点“测试连接”会从当前浏览器直接请求该端点（可能受 CORS 限制）。',
+        embeddingNote: 'OpenAI 兼容 POST {baseURL}/embeddings；留空则只用 FTS5。API key 只保存在 profile，不会下发到浏览器。点“测试连接”由 DSH Host 执行，留空时使用已保存的 key。',
         baseUrl: 'Base URL（如 http://127.0.0.1:11434/v1）',
         apiKey: 'API key（可选）',
         apiKeyConfigured: 'API key 已配置（保存在 profile 中）',
@@ -294,7 +294,7 @@ window.__ModuleLoader__.load({
     }
 
     function descriptorsFor() {
-      return ['overview', 'browse', 'detail'].map((method) => ({
+      return ['overview', 'browse', 'detail', 'state', 'testEmbedding'].map((method) => ({
         id: `${ID}#${REMOTE_NAMESPACE}/${method}`,
         service: REMOTE_NAMESPACE,
         namespace: REMOTE_NAMESPACE,
@@ -326,7 +326,7 @@ window.__ModuleLoader__.load({
       })
     }
 
-    function Settings({ view, useSettings, useWorkspaces, pick, save, browse, readDetail, t }) {
+    function Settings({ view, useSettings, useWorkspaces, pick, save, clearKey, readState, testEmbedding, browse, readDetail, t }) {
       const snapshot = useSettings((value) => value)
       const workspaces = useWorkspaces((value) => value)
       const [busy, setBusy] = useState(false)
@@ -336,6 +336,7 @@ window.__ModuleLoader__.load({
       const [testing, setTesting] = useState(false)
       const [baseUrl, setBaseUrl] = useState('')
       const [apiKey, setApiKey] = useState('')
+      const [apiKeyConfigured, setApiKeyConfigured] = useState(false)
       const [model, setModel] = useState('')
       const [dimensions, setDimensions] = useState('')
       const [formLoaded, setFormLoaded] = useState(false)
@@ -350,6 +351,8 @@ window.__ModuleLoader__.load({
       const busyRef = useRef(false)
       const pickingRef = useRef(false)
       const browserSeq = useRef(0)
+      const readStateRef = useRef(readState)
+      readStateRef.current = readState
 
       const status = snapshot?.status ?? 'loading'
       const writable = snapshot?.writable !== false
@@ -357,6 +360,23 @@ window.__ModuleLoader__.load({
       const projectsKey = projects.join('\n')
       const items = Array.isArray(workspaces?.items) ? workspaces.items : []
       const canEdit = status === 'ready' && writable && !busy && !picking
+
+      const refreshKeyState = useCallback(() => {
+        const fn = readStateRef.current
+        if (typeof fn !== 'function') return Promise.resolve(false)
+        return Promise.resolve()
+          .then(() => fn())
+          .then((res) => {
+            const configured = res && res.ok === true && res.apiKeyConfigured === true
+            setApiKeyConfigured(configured)
+            return configured
+          })
+          .catch(() => false)
+      }, [])
+
+      useEffect(() => {
+        if (status === 'ready') refreshKeyState()
+      }, [status, refreshKeyState])
 
       useEffect(() => {
         if (!projects.length) {
@@ -379,7 +399,8 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (formLoaded || status !== 'ready') return
         setBaseUrl(typeof snapshot?.value?.embeddingBaseUrl === 'string' ? snapshot.value.embeddingBaseUrl : '')
-        // Never copy the saved secret into the DOM. An empty input means keep the stored key.
+        // The saved secret is a Host-only schema field; the input starts empty and is
+        // only held while the user types a replacement.
         setApiKey('')
         setModel(typeof snapshot?.value?.embeddingModel === 'string' ? snapshot.value.embeddingModel : '')
         const dim = snapshot?.value?.embeddingDimensions
@@ -393,10 +414,14 @@ window.__ModuleLoader__.load({
         setMessage('saving')
         return Promise.resolve()
           .then(() => save(next))
-          .then((accepted) => { setMessage(accepted ? 'saved' : 'saveFailed'); return accepted === true })
+          .then((accepted) => {
+            setMessage(accepted ? 'saved' : 'saveFailed')
+            if (accepted) refreshKeyState()
+            return accepted === true
+          })
           .catch(() => { setMessage('saveFailed'); return false })
           .finally(() => { busyRef.current = false; setBusy(false) })
-      }, [save])
+      }, [save, refreshKeyState])
 
       const commit = useCallback((next) => {
         if (busyRef.current || pickingRef.current) return Promise.resolve(false)
@@ -431,32 +456,17 @@ window.__ModuleLoader__.load({
         if (!base || !name) { setTestMessage('testNeed'); return }
         setTesting(true)
         setTestMessage('testing')
-        const savedKey = typeof snapshot?.value?.embeddingApiKey === 'string' ? snapshot.value.embeddingApiKey : ''
-        const effectiveKey = apiKey.trim() || savedKey
-        const startedAt = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()
-        const url = `${base}/embeddings`
-        const headers = { 'Content-Type': 'application/json' }
-        if (effectiveKey) headers.Authorization = `Bearer ${effectiveKey}`
-        const body = { model: name, input: ['knowledge connection test'] }
-        const dim = dimensions.trim() === '' ? null : Number(dimensions.trim())
-        if (dim && Number.isFinite(dim)) body.dimensions = dim
-        let reported = false
-        const elapsed = () => Math.max(0, Math.round((typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()) - startedAt))
-        const report = (message) => { if (!reported) { reported = true; setTestMessage(`${message} · ${elapsed()} ms`) } }
+        const request = { baseUrl: base, model: name, dimensions: dimensions.trim() }
+        if (apiKey.trim()) request.apiKey = apiKey.trim()
         Promise.resolve()
-          .then(() => fetch(url, { method: 'POST', headers, body: JSON.stringify(body) }))
-          .then(async (response) => {
-            const json = await response.json().catch(() => ({}))
-            const vec = json?.data?.[0]?.embedding
-            if (!response.ok || !Array.isArray(vec)) {
-              report(`testFailed: HTTP ${response.status}${json?.error?.message ? ` — ${json.error.message}` : ''}`)
-              return
-            }
-            report(`testOk: ${vec.length} dimensions`)
+          .then(() => testEmbedding(request))
+          .then((res) => {
+            if (res && res.ok === true) setTestMessage(`testOk: ${res.dimensions} dimensions · ${res.latencyMs} ms`)
+            else setTestMessage(`testFailed: ${res?.error ?? res?.code ?? 'unknown error'}`)
           })
-          .catch((err) => report(`testFailed: ${String(err?.message ?? err)}`))
+          .catch((err) => setTestMessage(`testFailed: ${String(err?.message ?? err)}`))
           .finally(() => setTesting(false))
-      }, [testing, baseUrl, apiKey, model, dimensions, snapshot])
+      }, [testing, baseUrl, apiKey, model, dimensions, testEmbedding])
 
       const loadBrowse = useCallback((queryOverride) => {
         if (!browserProject) return
@@ -552,7 +562,6 @@ window.__ModuleLoader__.load({
         ? `${embeddingInfo.pinnedModel}${embeddingInfo.pinnedDim ? ` · ${embeddingInfo.pinnedDim} dims` : ''} — ${embeddingInfo.requiresRebuild ? t('browserMismatch') : t('browserMatch')}`
         : t('browserNotPinned'))
       const embeddingLastIndexed = embeddingInfo ? `${t('browserLastIndexed')}: ${embeddingInfo.lastIndexedAt || '—'}` : ''
-      const savedApiKey = typeof snapshot?.value?.embeddingApiKey === 'string' ? snapshot.value.embeddingApiKey : ''
       const browserRows = browserResult && Array.isArray(browserResult.results) ? browserResult.results : []
       const browserList = browserRows.length === 0
         ? h('div', { style: styles.message }, t('browserEmpty'))
@@ -661,8 +670,8 @@ window.__ModuleLoader__.load({
           h('div', { style: styles.section }, t('embeddingTitle')),
           h('p', { style: styles.note }, t('embeddingNote')),
           field('baseUrl', baseUrl, setBaseUrl, { type: 'text', placeholder: 'http://127.0.0.1:11434/v1' }),
-          field('apiKey', apiKey, setApiKey, { type: 'password', autoComplete: 'off', placeholder: savedApiKey ? t('apiKeyKeepHint') : '' }),
-          h('div', { style: styles.message }, savedApiKey ? t('apiKeyConfigured') : t('apiKeyNotConfigured')),
+          field('apiKey', apiKey, setApiKey, { type: 'password', autoComplete: 'off', placeholder: apiKeyConfigured ? t('apiKeyKeepHint') : '' }),
+          h('div', { style: styles.message }, apiKeyConfigured ? t('apiKeyConfigured') : t('apiKeyNotConfigured')),
           field('model', model, setModel, { type: 'text', placeholder: 'embedding-model' }),
           field('dimensions', dimensions, setDimensions, { type: 'text', inputMode: 'numeric', placeholder: '1024' }),
           h('div', { style: styles.footer },
@@ -679,9 +688,22 @@ window.__ModuleLoader__.load({
               type: 'button', style: { ...styles.button, ...(testing ? styles.disabled : {}) }, disabled: testing,
               onClick: testConnection,
             }, testing ? t('testing') : t('testConnection')),
-            savedApiKey ? h('button', {
+            apiKeyConfigured ? h('button', {
               type: 'button', style: { ...styles.button, ...(canEdit ? {} : styles.disabled) }, disabled: !canEdit,
-              onClick: () => { if (canEdit) commit({ embeddingApiKey: '' }).then((accepted) => { if (accepted) setApiKey('') }) },
+              onClick: () => {
+                if (!canEdit || busyRef.current) return
+                busyRef.current = true
+                setBusy(true)
+                setMessage('saving')
+                Promise.resolve()
+                  .then(() => clearKey())
+                  .then((accepted) => {
+                    setMessage(accepted ? 'saved' : 'saveFailed')
+                    if (accepted) { setApiKey(''); refreshKeyState() }
+                  })
+                  .catch(() => setMessage('saveFailed'))
+                  .finally(() => { busyRef.current = false; setBusy(false) })
+              },
             }, t('clearKey')) : null,
           ),
           testMessage ? h('div', { style: styles.message }, testMessageText(testMessage, t)) : null,
@@ -718,6 +740,9 @@ window.__ModuleLoader__.load({
             return Promise.resolve(settings.set(key, value)).then((accepted) => accepted !== false)
           }), Promise.resolve(true))
         },
+        clearKey: () => settings.unset('embeddingApiKey'),
+        readState: () => callRemote(ctx, 'state', {}),
+        testEmbedding: (request) => callRemote(ctx, 'testEmbedding', request),
         pick: () => ctx.uiWorkspace.pickDirectory(),
         browse: (request) => callRemote(ctx, 'browse', request),
         readDetail: (request) => callRemote(ctx, 'detail', request),

@@ -48,12 +48,18 @@ test('client exposes the read-only browser control and keeps default-off copy', 
 })
 
 test('client keeps the saved API key out of the DOM and shows latency and last-indexed time', () => {
-  assert.match(clientSource, /Never copy the saved secret into the DOM/)
+  assert.match(clientSource, /The saved secret is a Host-only schema field/)
   assert.doesNotMatch(clientSource, /setApiKey\(typeof snapshot/)
+  assert.doesNotMatch(clientSource, /snapshot\?\.value\?\.embeddingApiKey/)
+  assert.doesNotMatch(clientSource, /fetch\(url, \{ method: 'POST'/)
   assert.match(clientSource, /apiKeyKeepHint/)
+  assert.match(clientSource, /apiKeyConfigured/)
+  assert.match(clientSource, /readState/)
   assert.match(clientSource, /if \(apiKey\.trim\(\)\) next\.embeddingApiKey/)
-  assert.match(clientSource, /performance\.now\(\)/)
+  assert.match(clientSource, /testEmbedding\(request\)/)
+  assert.match(clientSource, /latencyMs/)
   assert.match(clientSource, /lastIndexedAt/)
+  assert.match(indexSource, /embeddingApiKey:[\s\S]*?\.volatile\(\)\s*\.role\('secret'\)/)
 })
 
 test('locale metadata exists in en and zh and package manifest declares the documented surfaces', () => {
@@ -100,7 +106,7 @@ test('client __internal keeps parent entries when a child checkbox is unchecked 
   assert.equal(hasCoveringEntry(['/repo'], '/repo/sub/child'), true)
   assert.equal(isWithin('/repo', '/repo/sub'), true)
   const descriptors = descriptorsFor()
-  assert.deepEqual(Array.from(descriptors, (d) => d.method).sort(), ['browse', 'detail', 'overview'])
+  assert.deepEqual(Array.from(descriptors, (d) => d.method).sort(), ['browse', 'detail', 'overview', 'state', 'testEmbedding'])
   for (const d of descriptors) {
     assert.equal(d.namespace, 'knowledgeBrowser')
     assert.equal(d.service, 'knowledgeBrowser')

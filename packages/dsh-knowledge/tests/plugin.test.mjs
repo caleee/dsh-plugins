@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
-  apply, Config, name, SKILL_DESCRIPTION, SKILL_FILE, SKILL_NAME, SKILL_RANK, TOOL_NAMES, REMINDER_COOLDOWN_MS,
+  apply, Config, KnowledgeBrowserService, name, SKILL_DESCRIPTION, SKILL_FILE, SKILL_NAME, SKILL_RANK, TOOL_NAMES, REMINDER_COOLDOWN_MS,
   REMOTE_MARKER, REMOTE_NAMESPACE,
 } from '../index.js'
 
@@ -322,10 +322,10 @@ test('read-only browser remote service reads enabled projects and exposes no wri
   assert.deepEqual(service.typertRemote, {
     service, serviceKey: `remote:${REMOTE_NAMESPACE}`, namespace: REMOTE_NAMESPACE,
   })
-  assert.deepEqual(service[REMOTE_MARKER].methods.map((entry) => entry.method).sort(), ['browse', 'detail', 'overview'])
+  assert.deepEqual(service[REMOTE_MARKER].methods.map((entry) => entry.method).sort(), ['browse', 'detail', 'overview', 'state', 'testEmbedding'])
   assert.deepEqual(
     Object.getOwnPropertyNames(Object.getPrototypeOf(service)).filter((key) => key !== 'constructor' && typeof service[key] === 'function').sort(),
-    ['browse', 'detail', 'overview'],
+    ['browse', 'detail', 'overview', 'state', 'testEmbedding'],
   )
 
   const before = await service.overview({ project: root })
@@ -365,6 +365,45 @@ test('read-only browser remote service reads enabled projects and exposes no wri
   const denied = await service.browse({ project: tmp(t), query: 'Fastify' })
   assert.equal(denied.ok, false)
   assert.equal(denied.code, 'PROJECT_NOT_ENABLED')
+})
+
+test('embedding key is host-only and saved-key connection tests never echo it', async () => {
+  assert.equal(Config.dict.embeddingApiKey.meta.role, 'secret')
+  assert.equal(Config.dict.embeddingApiKey.meta.volatile, true)
+  const seenAuth = []
+  const fakeFetch = async (_url, init) => {
+    seenAuth.push(init.headers.authorization)
+    return new Response(JSON.stringify({ data: [{ embedding: [0.1, 0.2, 0.3] }] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+  const service = new KnowledgeBrowserService(() => ({
+    embeddingBaseUrl: 'http://embed.invalid/v1',
+    embeddingApiKey: 'sk-saved-secret',
+    embeddingModel: 'mock-embed',
+    embeddingDimensions: 3,
+  }), { fetchImpl: fakeFetch })
+  assert.deepEqual(await service.state({}), { ok: true, apiKeyConfigured: true })
+  const saved = await service.testEmbedding({
+    baseUrl: 'http://embed.invalid/v1', model: 'mock-embed', dimensions: '3',
+  })
+  assert.equal(saved.ok, true)
+  assert.equal(saved.dimensions, 3)
+  assert.equal(seenAuth.at(-1), 'Bearer sk-saved-secret')
+  assert.equal(JSON.stringify(saved).includes('sk-saved-secret'), false)
+
+  const typed = await service.testEmbedding({
+    baseUrl: 'http://embed.invalid/v1', model: 'mock-embed', apiKey: 'sk-typed',
+  })
+  assert.equal(typed.ok, true)
+  assert.equal(seenAuth.at(-1), 'Bearer sk-typed')
+
+  const unconfigured = new KnowledgeBrowserService(() => ({}), { fetchImpl: fakeFetch })
+  assert.deepEqual(await unconfigured.state({}), { ok: true, apiKeyConfigured: false })
+  const missing = await unconfigured.testEmbedding({})
+  assert.equal(missing.ok, false)
+  assert.equal(missing.code, 'CONFIG_REQUIRED')
 })
 
 test('capture and consolidate tools queue candidates and resolve them', async (t) => {

@@ -15,7 +15,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import {
   KnowledgeError, captureKnowledge, consolidateKnowledge, exportKnowledge, findExistingKnowledgeRoot,
-  getKnowledge, getStatus, historyKnowledge, importDocsKnowledge, initKnowledge, isPathWithin, isProjectEnabled,
+  embedTexts, getKnowledge, getStatus, historyKnowledge, importDocsKnowledge, initKnowledge, isPathWithin, isProjectEnabled,
   normalizeEmbeddingConfig, normalizeProjectList, purgeKnowledge, reindexKnowledge, searchKnowledge, writeKnowledge,
 } from './lib.js'
 
@@ -32,8 +32,9 @@ export const Config = Schema.object({
     .volatile(),
   embeddingApiKey: Schema.string()
     .default('')
-    .description('embedding API key（仅存于 profile 配置，不进入项目库/日志；CLI 用 KNOWLEDGE_EMBEDDING_API_KEY）。')
-    .volatile(),
+    .description('embedding API key（仅存于 profile 配置，不进入项目库/日志、不下发到浏览器；CLI 用 KNOWLEDGE_EMBEDDING_API_KEY）。')
+    .volatile()
+    .role('secret'),
   embeddingModel: Schema.string()
     .default('')
     .description('embedding 模型 id（如 <embedding-model>；选择当前端点实际启用的模型）。')
@@ -486,13 +487,53 @@ async function browserEmbedding(request, getConfig, info) {
 }
 
 /**
- * Read-only Host methods consumed by the settings-page knowledge browser through DSH's
- * public Typert remote protocol. No method writes facts, vectors or audit rows.
+ * Host methods consumed by the settings-page knowledge browser through DSH's public
+ * Typert remote protocol. No method writes facts, vectors or audit rows. `state` and
+ * `testEmbedding` let the browser check saved-key state and probe the endpoint without
+ * ever receiving the API key; when the request omits a key the Host uses its profile key.
  * The project path is always checked against enabledProjects before opening SQLite.
  */
 export class KnowledgeBrowserService {
-  constructor(getConfig) {
+  constructor(getConfig, options = {}) {
     this.getConfig = getConfig
+    this.fetchImpl = options?.fetchImpl
+  }
+
+  async state(request) {
+    try {
+      const config = embeddingConfigOf(this.getConfig())
+      return { ok: true, apiKeyConfigured: Boolean(config?.apiKey) }
+    } catch (err) {
+      return { ok: false, code: err instanceof KnowledgeError ? err.code : 'BROWSER_FAILED', error: String(err?.message ?? err) }
+    }
+  }
+
+  async testEmbedding(request) {
+    try {
+      const req = request ?? {}
+      const configured = embeddingConfigOf(this.getConfig())
+      const baseUrl = String(req.baseUrl ?? configured?.baseUrl ?? '').trim()
+      const model = String(req.model ?? configured?.model ?? '').trim()
+      const dimRaw = req.dimensions ?? configured?.dimensions ?? ''
+      const dimensions = typeof dimRaw === 'string'
+        ? (dimRaw.trim() === '' ? null : Number(dimRaw.trim()))
+        : dimRaw
+      const apiKey = (typeof req.apiKey === 'string' ? req.apiKey.trim() : '') || (configured?.apiKey ?? '')
+      const cfg = normalizeEmbeddingConfig({ baseUrl, apiKey, model, dimensions })
+      if (!cfg) return { ok: false, code: 'CONFIG_REQUIRED', error: '填写 Base URL 与模型后再测试连接。' }
+      const started = Date.now()
+      const vectors = await embedTexts(cfg, ['knowledge connection test'], {
+        fetchImpl: this.fetchImpl ?? globalThis.fetch,
+        timeoutMs: 15000,
+      })
+      return { ok: true, dimensions: vectors[0].length, latencyMs: Math.max(0, Date.now() - started) }
+    } catch (err) {
+      return {
+        ok: false,
+        code: err instanceof KnowledgeError ? err.code : 'EMBEDDING_FAILED',
+        error: String(err?.message ?? err),
+      }
+    }
   }
 
   async overview(request) {
@@ -561,7 +602,7 @@ export function apply(ctx, config = {}, options = {}) {
   // Read-only browser remote service. The manual marker + typertRemote binding is the
   // same public SRC/source-mode protocol used by DSH's built-in plugin surface.
   try {
-    const service = new KnowledgeBrowserService(getConfig)
+    const service = new KnowledgeBrowserService(getConfig, { fetchImpl: options?.fetchImpl })
     try {
       Object.defineProperty(KnowledgeBrowserService.prototype, REMOTE_MARKER, {
         value: {
@@ -570,6 +611,8 @@ export function apply(ctx, config = {}, options = {}) {
             { method: 'overview', invocation: { kind: 'direct' } },
             { method: 'browse', invocation: { kind: 'direct' } },
             { method: 'detail', invocation: { kind: 'direct' } },
+            { method: 'state', invocation: { kind: 'direct' } },
+            { method: 'testEmbedding', invocation: { kind: 'direct' } },
           ],
         },
         enumerable: false, configurable: true, writable: false,

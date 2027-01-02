@@ -44,12 +44,12 @@ dsh plugin --profile <profile> remove @caleee/dsh-knowledge
 |---|---|---|
 | `enabledProjects` | `[]` | 项目目录绝对路径数组；父目录覆盖子目录；空 = 不暴露工具与捕获提醒（`knowledge` skill 仍可发现） |
 | `embeddingBaseUrl` | `''` | OpenAI 兼容 `POST {baseURL}/embeddings`；空 = 不用向量；示例 `http://127.0.0.1:11434/v1` |
-| `embeddingApiKey` | `''` | 仅保存在 profile 配置中，不写项目库/审计/日志 |
+| `embeddingApiKey` | `''` | 仅保存在 profile 配置中（`.role('secret')`，不下发浏览器），不写项目库/审计/日志 |
 | `embeddingModel` | `''` | 模型 id，如 `<embedding-model>`（选择当前端点实际启用的模型） |
 | `embeddingDimensions` | `''` | 可选期望维度（数字或数字字符串）；空 = 首次响应探测并 pin |
 
 - embedding 配置是 **profile 级一份全局配置**（所有启用项目共享指向同一服务/模型配置）；每个项目库自己在 `meta` pin `embedding_model` + `embedding_dim`。换模型或换维度后旧向量不会被悄悄重算：检索返回 `model_mismatch` 并降级到 FTS；必须显式 `knowledge_reindex { action: "rebuild", confirm: true }`（或 `knowledge reindex --rebuild --yes`）。
-- 设置页保存/测试连接：测试连接在浏览器里直接 `fetch` 该端点（可能受 CORS 限制），仅用于验证 URL/key/模型，成功显示维度并显示耗时；失败不影响保存的配置。已保存的 API key 不回显，输入框留空保持旧 key，可显式清除。
+- 设置页保存/测试连接：已保存的 API key 不回显到界面、也不下发到浏览器（`.role('secret')`），输入框留空保持旧 key，可显式清除。测试连接由 DSH Host 使用已保存 key（或本次输入的一次性 key）执行，只发一次 `POST {baseURL}/embeddings`，不经过浏览器直连、不受 CORS 影响；成功显示维度、成功/失败均显示耗时（`· N ms`），仅用于验证 URL/key/模型并不写库/不保存 key，失败不影响保存的配置。
 - CLI 的 embedding 只读环境变量或参数：`KNOWLEDGE_EMBEDDING_BASE_URL`、`KNOWLEDGE_EMBEDDING_API_KEY`、`KNOWLEDGE_EMBEDDING_MODEL`、`KNOWLEDGE_EMBEDDING_DIMENSIONS`（或 `--embedding-base-url` 等）。CLI **不**读取/写入 DSH profile。
 - 向量缺失时：配置了 embedding 且查询非空（`mode` 非 `fts`）的 `search` 会先惰性补齐单批最多 8 条缺失/stale/failed 事实的向量（内部上限 32，不作为 Config/CLI 选项暴露；单批默认 8 秒超时）；失败会把相关行标为 `failed` 并继续返回 FTS 结果，不阻塞检索。`reindex embeddings` 也补齐缺失/stale/failed，`rebuild` 删除并重建全部 active+contested 事实向量（需 `confirm: true`）。`status` 显示 `vector.status` 与各项计数。
 
@@ -112,7 +112,7 @@ knowledge purge --yes [--json]
 2. **Embedding（profile 级全局）**：Base URL、API key（password 输入）、模型 id、可选维度；保存与“测试连接”。API key 不回显到界面：已保存时显示“已配置”，输入框初始为空，留空保存保持原 key；可点“清除已保存的 key”。测试连接优先用输入框中的 key，否则用已保存 key，只发一次 `POST {baseURL}/embeddings`，成功显示维度、成功/失败均显示耗时（`· N ms`），不写库/不保存 key。
 3. **只读知识浏览器**：见下。
 
-**只读知识浏览器**：设置页通过 DSH 公开的 Typert remote 协议（`ctx.remote.$mount` → `remote:knowledgeBrowser`）读取 Host 的 `KnowledgeBrowserService`，不启动自建 HTTP 服务。可在启用项目之间切换、输入关键词（空 = 最近事实）、勾选是否包含 superseded/retracted 历史；结果列表只走只读 FTS5 检索，点击事实查看详情、来源、语义关系与版本历史；同时显示库 pin 的 embedding 模型/维度与当前配置是否匹配（不匹配提示需 `knowledge_reindex rebuild`）及上次索引完成时间（`Last indexed`，从未索引显示 `—`）。Host 的 `overview/browse/detail` 三个方法只接受已启用项目（`enabledProjects` 校验，父目录覆盖子目录），未初始化库时显示提示，所有返回不写事实/向量/审计。若宿主缺少该远程服务或未注入 `@deepseek-ai/dsh-api-gateway`，面板显示 `browserUnavailable` 并附 `knowledge status/search/get` CLI 指引。
+**只读知识浏览器**：设置页通过 DSH 公开的 Typert remote 协议（`ctx.remote.$mount` → `remote:knowledgeBrowser`）读取 Host 的 `KnowledgeBrowserService`，不启动自建 HTTP 服务。可在启用项目之间切换、输入关键词（空 = 最近事实）、勾选是否包含 superseded/retracted 历史；结果列表只走只读 FTS5 检索，点击事实查看详情、来源、语义关系与版本历史；同时显示库 pin 的 embedding 模型/维度与当前配置是否匹配（不匹配提示需 `knowledge_reindex rebuild`）及上次索引完成时间（`Last indexed`，从未索引显示 `—`）。Host 的 `overview/browse/detail` 三个只读方法只接受已启用项目（`enabledProjects` 校验，父目录覆盖子目录），未初始化库时显示提示，所有返回不写事实/向量/审计；另有 `state`（仅返回 API key 是否已配置，不回传 key）与 `testEmbedding`（Host 侧测试连接，不回传/不记录 key）。若宿主缺少该远程服务或未注入 `@deepseek-ai/dsh-api-gateway`，面板显示 `browserUnavailable` 并附 `knowledge status/search/get` CLI 指引。
 
 ## 与其它插件的边界
 
@@ -130,7 +130,7 @@ knowledge purge --yes [--json]
 
 ## 安全与限制
 
-- embedding API key 只存 profile 配置；CLI 只读环境变量；错误信息脱敏（不打印 key/Authorization/baseURL 凭据）。
+- embedding API key 以 `.role('secret')` 只存 profile 配置，Host 不下发到浏览器/配置快照；设置页只收到是否已配置，测试连接由 Host 使用已存 key 或一次性输入执行；CLI 只读环境变量；错误信息脱敏（不打印 key/Authorization/baseURL 凭据）。
 - 来源摘录 ≤500 字符（`MAX_EXCERPT`）；候选一次 ≤20 条（`MAX_CAPTURE_ITEMS`）；`capture` 文本 ≤2000 字符。
 - 检索默认只返回 `active` + `contested`；`includeHistory:true` 才含 `superseded`/`retracted`；`asOf` 是事务时间视图，`validAt` 是有效时间视图（同时给则都是条件）。只读浏览器列表固定使用 `mode:'fts'` 以保证只读且不受 embedding 请求影响。
 - FTS5 使用 trigram tokenizer；索引文本与查询共享 NFKC + 小写归一化（`normalizeSearchText`，schema v2 会自动重建已有 FTS 索引），因此全角/大小写差异可命中。任一查询词长度 <3（或整句 <3）时回退为 JS 侧归一化文本包含匹配（不是 SQL LIKE）；`similarFacts` 仍用 LIKE 做候选相似提示。`search mode:"hybrid"` 需要 embedding 可用，否则返回可用 FTS 结果并标明降级；`vector` 不可用时不返回空结果假象。
@@ -143,7 +143,7 @@ knowledge purge --yes [--json]
 node --test packages/dsh-knowledge/tests/*.test.mjs
 ```
 
-`tests/lib.test.mjs`（核心库 13 项，临时真实 SQLite，含多连接并发 WAL 与 schema 过新拒绝、查询归一化与 rerank 钩子；embedding 用本地 mock HTTP）、`tests/plugin.test.mjs`（mock ctx 7 项，工具门控、skill/README 枚举与工具 schema 一致性、hook、工具全流程含嵌套 cwd reindex、启用项目根优先与未初始化子项目读侧不回落外层库、只读 remote 服务、neutral embedding 示例）、`tests/cli.test.mjs`（5 项，含 `status` 的 root/dbPath/lastIndexedAt）与 `tests/ui.test.mjs`（7 项，含 remote descriptor、设置页行为、API key 不回显/耗时/上次索引时间）共 32 项。全仓门禁：`pnpm test`、`pnpm pack:check`、`pnpm release:check`。
+`tests/lib.test.mjs`（核心库 13 项，临时真实 SQLite，含多连接并发 WAL 与 schema 过新拒绝、查询归一化与 rerank 钩子；embedding 用本地 mock HTTP）、`tests/plugin.test.mjs`（mock ctx 8 项，工具门控、skill/README 枚举与工具 schema 一致性、hook、工具全流程含嵌套 cwd reindex、启用项目根优先与未初始化子项目读侧不回落外层库、只读 remote 服务、Host-only secret 与已保存 key 连接测试、neutral embedding 示例）、`tests/cli.test.mjs`（5 项，含 `status` 的 root/dbPath/lastIndexedAt）与 `tests/ui.test.mjs`（7 项，含 remote descriptor、设置页行为、API key 不回显/仅显示已配置/测试连接走 Host/耗时/上次索引时间）共 33 项。全仓门禁：`pnpm test`、`pnpm pack:check`、`pnpm release:check`。
 
 ## 相关文档
 
