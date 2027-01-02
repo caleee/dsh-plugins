@@ -462,6 +462,19 @@
       },
       "versions": [
         {
+          "version": "0.1.1",
+          "publishTimestamp": 1798901778,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/caleee/dsh-plugins.git",
+            "commit": "123d7667f09c3b9064ef5db0d9f0382e5563fefc",
+            "path": "packages/dsh-knowledge"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.2 <0.5.0"
+          }
+        },
+        {
           "version": "0.1.0",
           "publishTimestamp": 1798899025,
           "source": {
