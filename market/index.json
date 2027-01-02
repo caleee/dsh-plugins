@@ -221,6 +221,53 @@
           }
         }
       ]
+    },
+    {
+      "name": "@caleee/dsh-project-steward",
+      "title": {
+        "en": "Project Steward — engineering filesystem steward",
+        "zh": "Project Steward — 工程文件系统管家"
+      },
+      "description": {
+        "en": "DSH-only project filesystem steward for non-code governance files: root and key-directory AGENTS.md / README.md / index.md, .agents/plans management with resume context, official-scaffold recipes and records with checks, and a managed .gitignore block for choosing which agent files are tracked or local per project. Nothing is overwritten. Git index changes are only detected; git add / git rm --cached runs through reconcile_git after the user explicitly confirms, and commit/push never run. Off by default; enable projects in settings.",
+        "zh": "仅面向 DSH 的工程文件系统管家，维护非代码治理文件：根与关键目录的 AGENTS.md / README.md / index.md、.agents/plans 计划管理与续作提醒、官方脚手架 recipe/记录与核对，以及按项目控制 agent 文件纳入 Git 或本地的 .gitignore 受管区块。不覆盖已有文档；Git 索引变化只检测，经用户明确确认后由 reconcile_git 执行 git add / git rm --cached，从不 commit/push。默认全部关闭，在设置页按项目启用。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0icHNHcmFkIiB4MT0iMTAiIHkxPSI1NCIgeDI9IjU0IiB5Mj0iMTAiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iIzBFQTVFOSIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjAuNTUiIHN0b3AtY29sb3I9IiM2MzY2RjEiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjMTBCOTgxIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogIDwvZGVmcz4KICA8cmVjdCB4PSIxMCIgeT0iMTAiIHdpZHRoPSI0NCIgaGVpZ2h0PSI0NCIgcng9IjEwIiBzdHJva2U9InVybCgjcHNHcmFkKSIgc3Ryb2tlLXdpZHRoPSIzLjUiLz4KICA8cGF0aCBkPSJNMjAgMjNoMTJNMjAgMzJoMjRNMjAgNDFoMTciIHN0cm9rZT0idXJsKCNwc0dyYWQpIiBzdHJva2Utd2lkdGg9IjMuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPGNpcmNsZSBjeD0iNDYiIGN5PSIyMyIgcj0iMy41IiBmaWxsPSIjNjM2NkYxIi8+CiAgPHBhdGggZD0iTTQxIDQ2bDIuNSAyLjVMNDggNDQiIHN0cm9rZT0iIzEwQjk4MSIgc3Ryb2tlLXdpZHRoPSIzIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KPC9zdmc+Cg==",
+      "author": "caleee",
+      "homepage": "https://github.com/caleee/dsh-plugins/tree/main/packages/dsh-project-steward#readme",
+      "repository": {
+        "url": "https://github.com/caleee/dsh-plugins",
+        "directory": "packages/dsh-project-steward"
+      },
+      "metadata": {
+        "category": "workflow",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "deepseek-harness",
+          "project-steward",
+          "agents-md",
+          "plans",
+          "scaffold",
+          "gitignore"
+        ],
+        "labels": []
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1798861516,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/caleee/dsh-plugins.git",
+            "commit": "36fce5dbc254d93f596fe97aa39c600c958d9da0",
+            "path": "packages/dsh-project-steward"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.2 <0.5.0"
+          }
+        }
+      ]
     }
   ]
 }
