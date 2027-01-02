@@ -155,7 +155,7 @@ test('llm_wiki tool is gated by enabledProjects (parent covers child), volatile 
   assert.deepEqual(h.warnings, [])
 })
 
-test('read-only lint tool reports broken links, honors orphan/semantic flags, and never writes', async (t) => {
+test('lint tool reports broken links, honors orphan/semantic flags, and never writes', async (t) => {
   const root = tmp(t)
   writeFileSync(join(root, '.llm-wiki.toml'), '[site]\nroot = "docs"\n')
   put(root, 'docs/index.md', '# 首页\n[bad](missing.md)\n')
@@ -248,7 +248,7 @@ test('unknown action, malformed config and no watch configuration return clear r
   assert.match(broken.error, /解析 \.llm-wiki\.toml 失败/)
 })
 
-test('tool remains available to subagent-origin sessions and exposes no site or write tools', async (t) => {
+test('tool remains available to subagent-origin sessions and exposes no site tools', async (t) => {
   const root = tmp(t)
   put(root, 'docs/index.md', '# 首页\n')
   const sub = makeAgent('s', root, { origin: 'subagent' })
@@ -257,4 +257,95 @@ test('tool remains available to subagent-origin sessions and exposes no site or 
   const result = await callTool(h, 'llm_wiki', { action: 'lint' }, sub)
   assert.equal(result.ok, true)
   assert.equal(result.action, 'lint')
+})
+
+test('llm_wiki clean previews replace fixes by default and writes only with apply=true', async (t) => {
+  const root = tmp(t)
+  writeFileSync(join(root, '.llm-wiki.toml'), '[site]\nroot = "docs"\n')
+  put(root, 'docs/delivery/clean-rules.json', JSON.stringify({
+    common: {
+      replace: [{ pattern: 'ACME', repl: '公司', why: '统一称呼' }],
+      report: [{ pattern: 'MT-[0-9]+', why: '内部编号' }],
+    },
+  }))
+  const doc = put(root, 'docs/a.md', '# A\nACME 的入口\n')
+  const agent = makeAgent('a', root)
+  const h = mount({ enabledProjects: [root] }, { initialAgents: [agent] })
+
+  const preview = await callTool(h, 'llm_wiki', { action: 'clean', dir: 'docs' }, agent)
+  assert.equal(preview.ok, false)
+  assert.equal(preview.applied, false)
+  assert.equal(preview.fixes.length, 1)
+  assert.equal(preview.reports.length, 0)
+  assert.equal(preview.pending, 1)
+  assert.match(preview.report, /\[dry-run\] profile=external/)
+  assert.match(preview.report, /待改·统一称呼/)
+  assert.equal(readFileSync(doc, 'utf8'), '# A\nACME 的入口\n')
+
+  const applied = await callTool(h, 'llm_wiki', { action: 'clean', dir: 'docs', apply: true }, agent)
+  assert.equal(applied.ok, true)
+  assert.equal(applied.applied, true)
+  assert.equal(applied.pending, 0)
+  assert.match(applied.report, /\[apply\] profile=external/)
+  assert.equal(readFileSync(doc, 'utf8'), '# A\n公司 的入口\n')
+
+  const escaped = await callTool(h, 'llm_wiki', { action: 'clean', dir: 'docs', rules: '../rules.json' }, agent)
+  assert.equal(escaped.ok, false)
+  assert.match(escaped.error, /必须在项目根内/)
+  assert.deepEqual(h.warnings, [])
+})
+
+test('llm_wiki export previews llms.txt and writes only with apply=true', async (t) => {
+  const root = tmp(t)
+  writeFileSync(join(root, '.llm-wiki.toml'), '[site]\nroot = "docs"\n[export]\nllms_txt = true\n')
+  put(root, 'docs/index.md', '# 首页\n\n[指南](guide.md)\n')
+  put(root, 'docs/guide.md', '---\ndescription: 使用说明\n---\n# 指南\n')
+  const agent = makeAgent('a', root)
+  const h = mount({ enabledProjects: [root] }, { initialAgents: [agent] })
+
+  const preview = await callTool(h, 'llm_wiki', { action: 'export', summary: true }, agent)
+  assert.equal(preview.ok, true)
+  assert.equal(preview.applied, false)
+  assert.equal(preview.out, 'docs/llms.txt')
+  assert.match(preview.content, /- \[首页\]\(index\.md\)/)
+  assert.match(preview.content, /- \[指南\]\(guide\.md\) — 使用说明/)
+  assert.match(preview.report, /\[preview\] 将导出 docs\/llms\.txt/)
+  assert.equal(readdirSync(join(root, 'docs')).includes('llms.txt'), false)
+
+  const applied = await callTool(h, 'llm_wiki', { action: 'export', summary: true, apply: true }, agent)
+  assert.equal(applied.ok, true)
+  assert.equal(applied.applied, true)
+  assert.match(applied.report, /✓ 已导出 docs\/llms\.txt（2 条）/)
+  assert.match(readFileSync(join(root, 'docs/llms.txt'), 'utf8'), /- \[指南\]\(guide\.md\) — 使用说明/)
+  assert.deepEqual(h.warnings, [])
+})
+
+test('llm_wiki move previews, recomputes relative links, and applies only with apply=true', async (t) => {
+  const root = tmp(t)
+  writeFileSync(join(root, '.llm-wiki.toml'), '[site]\nroot = "docs"\n')
+  const index = put(root, 'docs/index.md', '# 首页\n[指南](guide/a.md)\n')
+  const source = put(root, 'docs/guide/a.md', '# A\n[首页](../index.md) [B](sub/b.md)\n')
+  put(root, 'docs/guide/sub/b.md', '# B\n')
+  const agent = makeAgent('a', root)
+  const h = mount({ enabledProjects: [root] }, { initialAgents: [agent] })
+
+  const preview = await callTool(h, 'llm_wiki', { action: 'move', src: 'docs/guide/a.md', dst: 'docs/notes/a.md' }, agent)
+  assert.equal(preview.ok, true)
+  assert.equal(preview.applied, false)
+  assert.deepEqual(preview.touched.sort(), ['docs/index.md', 'docs/notes/a.md'])
+  assert.match(preview.report, /\[dry-run\] 移动 docs\/guide\/a\.md → docs\/notes\/a\.md/)
+  assert.equal(readFileSync(index, 'utf8'), '# 首页\n[指南](guide/a.md)\n')
+  assert.equal(readFileSync(source, 'utf8'), '# A\n[首页](../index.md) [B](sub/b.md)\n')
+
+  const applied = await callTool(h, 'llm_wiki', { action: 'move', src: 'docs/guide/a.md', dst: 'docs/notes/a.md', apply: true, noGit: true }, agent)
+  assert.equal(applied.ok, true)
+  assert.equal(applied.applied, true)
+  assert.equal(readFileSync(index, 'utf8'), '# 首页\n[指南](notes/a.md)\n')
+  assert.match(readFileSync(join(root, 'docs/notes/a.md'), 'utf8'), /\[B\]\(\.\.\/guide\/sub\/b\.md\)/)
+  assert.match(applied.report, /\[apply\] 移动 docs\/guide\/a\.md → docs\/notes\/a\.md/)
+
+  const missing = await callTool(h, 'llm_wiki', { action: 'move', src: 'docs/none.md', dst: 'docs/x.md' }, agent)
+  assert.equal(missing.ok, false)
+  assert.match(missing.error, /源不存在/)
+  assert.deepEqual(h.warnings, [])
 })

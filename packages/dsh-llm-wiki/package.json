@@ -1,7 +1,7 @@
 {
   "name": "@caleee/dsh-llm-wiki",
   "version": "0.0.0",
-  "description": "DeepSeek Harness market plugin for llm-wiki knowledge governance: a runtime llm-wiki skill plus read-only lint and drift tools (directory budget, broken links, optional orphan and semantic checks, upstream drift watches), gated per project by a settings-page project list. No site build, no file writes.",
+  "description": "DeepSeek Harness market plugin for llm-wiki knowledge governance: a runtime llm-wiki skill plus per-project tools for lint/drift checks and preview-first clean/move/export writes, gated by a settings-page project list. No site build, no Python CLI.",
   "type": "module",
   "license": "Apache-2.0",
   "author": "caleee",
@@ -13,7 +13,10 @@
     "llm-wiki",
     "knowledge-base",
     "lint",
-    "drift"
+    "drift",
+    "clean",
+    "move",
+    "export"
   ],
   "main": "./index.js",
   "exports": {

@@ -21,7 +21,7 @@
 | [`@caleee/dsh-repo-guard`](packages/dsh-repo-guard/README.md) | 市场型 | 项目仓库治理：大小仓（nested-repos）与外部只读参考仓（ext-repo-guard）合一，含 `repo_guard` 工具、`repo-guard` CLI、运行时 skill 与按项目启用的设置页开关 |
 | [`@caleee/dsh-commit-message`](packages/dsh-commit-message/README.md) | 市场型 | 提交规范 + 提交后自动推送：内置 `commit-message` 运行时 skill（Conventional Commits 判据），隐藏观察成功的 shell `git commit`，在设置页按目录列表配置是否自动执行 `git push`（默认全关） |
 | [`@caleee/dsh-project-steward`](packages/dsh-project-steward/README.md) | 市场型 | 工程文件系统管家：管理非代码治理文件（根与关键目录 `AGENTS.md` / `README.md` / `index.md`、`.agents/plans`、`.agents/steward.json`、`.gitignore` 受管区块），官方脚手架 recipe/记录，`project_steward` / `project_plan` 工具、内置 skill、续作提醒与按项目启用的设置页开关（默认全关） |
-| [`@caleee/dsh-llm-wiki`](packages/dsh-llm-wiki/README.md) | 市场型 | llm-wiki 知识治理：内置瘦身后的 `llm-wiki` 运行时 skill，按项目启用只读 `llm_wiki` 工具（lint：P1 目录预算/断链/可选语义与孤儿页；drift：上游与分析篇 git 时间比较）；不含站点/导航/写操作，站点工具链归 `brain site` |
+| [`@caleee/dsh-llm-wiki`](packages/dsh-llm-wiki/README.md) | 市场型 | llm-wiki 知识治理：内置瘦身后的 `llm-wiki` 运行时 skill，按项目启用 `llm_wiki` 工具（lint：P1 目录预算/断链/可选语义与孤儿页；drift：上游与分析篇 git 时间比较；clean/move/export：默认预览、显式 `apply` 才写盘）；不含站点/导航，站点工具链归 `brain site` |
 | [`@caleee/dsh-rtk`](packages/dsh-rtk/README.md) | 市场型 | RTK 输出压缩：按 agent 遮蔽 shell 工具经 `rtk rewrite` 改写命令（prefix，带独立校验与账本隔离），可选的 `rtk pipe` 结果压缩（含本地清理/窗口/测试通过行裁剪与完整原文 spill 回读），内置 `rtk` 运行时 skill、设置卡与统计页；依赖可选的系统 `rtk` CLI ≥1.4.0，缺失时自动降级 |
 | [`@caleee/dsh-sync`](packages/dsh-sync/README.md) | 市场型 | DSH 配置同步：私有 Git、SSH、局域网 P2P 与本地导出/导入；同步配置与 skills，可选白名单凭据加密；文件级三方合并与冲突处理；排除会话、插件运行数据与设备绑定登录态；按需调用系统 `git`/`ssh` |
 

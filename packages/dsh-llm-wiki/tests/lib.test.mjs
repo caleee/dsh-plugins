@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
-  DEFAULT_CONFIG, docsRootOf, flattenConfig, formatDrift, formatLint, isPathWithin,
-  isProjectEnabled, lintBudget, lintLinks, lintOrphans, lintSemantic, loadWikiConfig,
-  normalizeEnabledProjects, parseToml, resolveWikiRoot, runDrift, runLint, skipPath,
+  DEFAULT_CONFIG, compileCleanRule, docsRootOf, flattenConfig, formatClean, formatDrift,
+  formatExport, formatLint, formatMove, isPathWithin, isProjectEnabled, lintBudget, lintLinks,
+  lintOrphans, lintSemantic, loadCleanRules, loadWikiConfig, normalizeEnabledProjects, parseToml,
+  pythonReplacementToJs, resolveWikiRoot, runClean, runDrift, runExport, runLint, runMove, skipPath,
 } from '../lib.js'
 
 function tmp(t, label = 'llm-wiki-lib-') {
@@ -277,4 +278,164 @@ test('enabledProjects containment gates child projects and rejects siblings', (t
   assert.equal(isProjectEnabled(child, []), false)
   assert.equal(isPathWithin(root, child), true)
   assert.equal(isPathWithin(child, root), false)
+})
+
+test('pythonReplacementToJs converts group references and literal dollars', () => {
+  assert.equal(pythonReplacementToJs('\\1'), '$1')
+  assert.equal(pythonReplacementToJs('\\g<name>-\\2'), '$<name>-$2')
+  assert.equal(pythonReplacementToJs('\\g<3>'), '$3')
+  assert.equal(pythonReplacementToJs('$1 \\n\\t'), '$$1 \n\t')
+})
+
+test('compileCleanRule accepts inline flags and Python named groups, rejects unknown flags', () => {
+  const rx = compileCleanRule('(?im)^foo(?P<x>bar)$')
+  assert.equal(rx.flags.includes('i'), true)
+  assert.equal(rx.flags.includes('m'), true)
+  assert.equal(rx.flags.includes('g'), true)
+  assert.deepEqual('FOObar\nfooBar'.match(rx), ['FOObar', 'fooBar'])
+  assert.throws(() => compileCleanRule('(?x)foo'), /不支持的内联旗标/)
+})
+
+test('runClean previews replace rules, never auto-fixes report rules, and applies only replace changes', (t) => {
+  const root = realpathSync(tmp(t))
+  put(root, '.llm-wiki.toml', '[site]\nroot = "docs"\n')
+  put(root, 'docs/delivery/clean-rules.json', JSON.stringify({
+    common: {
+      replace: [{ pattern: '(?<!!)\\[([^\\]]+)\\]\\(\\s*https?://[^)\\s]*\\s*\\)', repl: '\\1', why: '去外链' }],
+      report: [{ pattern: 'MT-[0-9]+', why: '内部编号' }],
+    },
+    external: {
+      replace: [{ pattern: 'PM 系统', repl: '项目管理', why: '外部术语' }],
+    },
+  }))
+  const doc = put(root, 'docs/a.md', '# A\n看 [文档](https://example.com/x) 与 MT-123，PM 系统\n')
+  put(root, 'docs/.hidden.md', '# 隐藏\nPM 系统\n')
+  const config = loadWikiConfig(root).config
+
+  const preview = runClean({ root, config, dir: 'docs', profile: 'external' })
+  assert.equal(preview.ok, false)
+  assert.equal(preview.applied, false)
+  assert.equal(preview.scanned, 1, 'hidden markdown files are skipped')
+  assert.equal(preview.fixes.length, 2)
+  assert.equal(preview.reports.length, 1)
+  assert.equal(preview.pending, 3)
+  assert.equal(readFileSync(doc, 'utf8'), '# A\n看 [文档](https://example.com/x) 与 MT-123，PM 系统\n')
+  const previewText = formatClean(preview)
+  assert.match(previewText, /\[dry-run\] profile=external/)
+  assert.match(previewText, /待改·去外链/)
+  assert.match(previewText, /需人工·内部编号/)
+
+  const internal = runClean({ root, config, dir: 'docs', profile: 'internal', apply: true })
+  assert.equal(internal.ok, false, 'report findings stay manual')
+  assert.equal(internal.fixes.length, 1, 'internal excludes external replace rules')
+  assert.equal(internal.reports.length, 1)
+  assert.equal(readFileSync(doc, 'utf8'), '# A\n看 文档 与 MT-123，PM 系统\n')
+  assert.match(formatClean(internal), /\[apply\] profile=internal/)
+
+  const applied = runClean({ root, config, dir: 'docs', profile: 'external', apply: true })
+  assert.equal(applied.fixes.length, 1, 'the remaining external replace is applied now')
+  assert.equal(readFileSync(doc, 'utf8'), '# A\n看 文档 与 MT-123，项目管理\n')
+  assert.equal(applied.ok, false)
+  assert.match(applied.report ?? formatClean(applied), /需人工/)
+})
+
+test('loadCleanRules validates JSON and runClean enforces root containment', (t) => {
+  const root = realpathSync(tmp(t))
+  const outside = tmp(t, 'llm-wiki-outside-')
+  put(root, 'docs/a.md', '# A\n')
+  const bad = put(root, 'bad.json', '{')
+  assert.throws(() => loadCleanRules(bad), /规则文件不是合法 JSON/)
+  const invalid = put(root, 'invalid.json', JSON.stringify({ common: { replace: [{ pattern: '[', repl: 'x' }] } }))
+  assert.throws(() => loadCleanRules(invalid), /规则正则无效/)
+  const empty = put(root, 'empty.json', JSON.stringify({ common: {} }))
+  assert.throws(() => runClean({ root, config: {}, dir: 'docs', rulesPath: empty }), /规则为空/)
+  assert.throws(() => runClean({ root, config: {}, dir: outside }), /必须在项目根内/)
+})
+
+test('runExport previews llms.txt, supports summaries, and writes on apply', (t) => {
+  const root = realpathSync(tmp(t))
+  put(root, '.llm-wiki.toml', '[site]\nroot = "docs"\n[export]\nllms_txt = true\n')
+  put(root, 'docs/index.md', '# 首页\n\n[指南](guide.md)\n')
+  put(root, 'docs/guide.md', '---\ndescription: 使用说明\n---\n# 指南\n\n正文\n')
+  const config = loadWikiConfig(root).config
+  const before = readFileSync(join(root, 'docs/index.md'), 'utf8')
+
+  const preview = runExport({ root, config, summary: true })
+  assert.equal(preview.ok, true)
+  assert.equal(preview.applied, false)
+  assert.equal(preview.out, 'docs/llms.txt')
+  assert.equal(preview.count, 2)
+  assert.equal(existsSync(join(root, 'docs/llms.txt')), false)
+  assert.match(preview.content, new RegExp(`^# ${root.split('/').pop()}$`, 'm'))
+  assert.match(preview.content, /- \[首页\]\(index\.md\) — \[指南\]\(guide\.md\)/)
+  assert.match(preview.content, /- \[指南\]\(guide\.md\) — 使用说明/)
+  assert.match(formatExport(preview), /\[preview\] 将导出 docs\/llms\.txt/)
+
+  const applied = runExport({ root, config, summary: true, apply: true })
+  assert.equal(applied.ok, true)
+  assert.equal(applied.applied, true)
+  assert.equal(readFileSync(join(root, 'docs/llms.txt'), 'utf8'), preview.content)
+  assert.match(formatExport(applied), /✓ 已导出 docs\/llms\.txt（2 条）/)
+  assert.equal(readFileSync(join(root, 'docs/index.md'), 'utf8'), before)
+
+  const skipped = runExport({ root, config: { ...config, 'export.llms_txt': false } })
+  assert.equal(skipped.skipped, true)
+  assert.match(formatExport(skipped), /未指定出口格式/)
+  const custom = runExport({ root, config, out: 'dist/llms-full.txt', apply: true })
+  assert.equal(custom.out, 'dist/llms-full.txt')
+  assert.equal(existsSync(join(root, 'dist/llms-full.txt')), true)
+  assert.throws(() => runExport({ root, config, out: '../escape.txt' }), /必须在项目根内/)
+})
+
+test('runMove previews and applies file moves with relative link recomputation', (t) => {
+  const root = realpathSync(tmp(t))
+  put(root, '.llm-wiki.toml', '[site]\nroot = "docs"\n')
+  const index = put(root, 'docs/index.md', '# 首页\n[指南](guide/a.md)\n')
+  const moved = put(root, 'docs/guide/a.md', '# A\n[首页](../index.md) [B](sub/b.md)\n')
+  const config = loadWikiConfig(root).config
+  const originalIndex = readFileSync(index, 'utf8')
+
+  const preview = runMove({ root, config, src: 'docs/guide/a.md', dst: 'docs/notes/a.md' })
+  assert.equal(preview.ok, true)
+  assert.equal(preview.applied, false)
+  assert.equal(preview.moved, 1)
+  assert.deepEqual(preview.touched.sort(), ['docs/index.md', 'docs/notes/a.md'])
+  assert.equal(existsSync(moved), true)
+  assert.equal(existsSync(join(root, 'docs/notes/a.md')), false)
+  assert.equal(readFileSync(index, 'utf8'), originalIndex)
+  assert.match(formatMove(preview), /\[dry-run\] 移动 docs\/guide\/a\.md → docs\/notes\/a\.md；重算链接 2 个文件/)
+
+  const applied = runMove({ root, config, src: 'docs/guide/a.md', dst: 'docs/notes/a.md', apply: true, noGit: true })
+  assert.equal(applied.applied, true)
+  assert.equal(existsSync(moved), false)
+  const newFile = join(root, 'docs/notes/a.md')
+  assert.equal(existsSync(newFile), true)
+  assert.equal(readFileSync(index, 'utf8'), '# 首页\n[指南](notes/a.md)\n')
+  assert.equal(readFileSync(newFile, 'utf8'), '# A\n[首页](../index.md) [B](../guide/sub/b.md)\n')
+  assert.match(formatMove(applied), /\[apply\] 移动 docs\/guide\/a\.md → docs\/notes\/a\.md/)
+})
+
+test('runMove handles directory moves, preserves trailing slashes, and rejects unsafe targets', (t) => {
+  const root = realpathSync(tmp(t))
+  put(root, '.llm-wiki.toml', '[site]\nroot = "docs"\n')
+  const index = put(root, 'docs/index.md', '# 首页\n[目录](guide/sub/) [A](guide/a.md)\n')
+  put(root, 'docs/guide/a.md', '# A\n[B](sub/b.md)\n')
+  put(root, 'docs/guide/sub/b.md', '# B\n[首页](../../index.md) [A](../a.md)\n')
+  const config = loadWikiConfig(root).config
+  const preview = runMove({ root, config, src: 'docs/guide', dst: 'docs/notes' })
+  assert.equal(preview.moved, 2)
+  assert.deepEqual(preview.touched, ['docs/index.md'])
+  assert.match(formatMove(preview), /\[dry-run\] 移动 docs\/guide → docs\/notes/)
+
+  const applied = runMove({ root, config, src: 'docs/guide', dst: 'docs/notes', apply: true, noGit: true })
+  assert.equal(applied.applied, true)
+  assert.equal(existsSync(join(root, 'docs/guide')), false)
+  assert.equal(readFileSync(index, 'utf8'), '# 首页\n[目录](notes/sub/) [A](notes/a.md)\n')
+  assert.equal(readFileSync(join(root, 'docs/notes/a.md'), 'utf8'), '# A\n[B](sub/b.md)\n')
+  assert.equal(readFileSync(join(root, 'docs/notes/sub/b.md'), 'utf8'), '# B\n[首页](../../index.md) [A](../a.md)\n')
+
+  assert.throws(() => runMove({ root, config, src: 'docs/notes', dst: 'docs/index.md' }), /目标已存在/)
+  assert.throws(() => runMove({ root, config, src: 'docs/notes', dst: 'docs/notes/inside' }), /不能把目录移动到自身内部/)
+  assert.throws(() => runMove({ root, config, src: 'docs/notes', dst: '../escape' }), /必须在项目根内/)
+  assert.throws(() => runMove({ root, config, src: 'docs/none.md', dst: 'docs/x.md' }), /源不存在/)
 })

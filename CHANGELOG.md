@@ -42,6 +42,8 @@
 - 自包含 lib：最小 TOML 子集解析、配置展平、根定位（`.llm-wiki.toml` → `.git`）、路径包含/忽略规则、P1/断链/语义/孤儿 lint、git 时间漂移比较（可注入 runner）；文档 `README.md`、`docs/DETAIL.md`、locale（en/zh）、icon、LICENSE 同步。
 - 配套的第一阶段（本插件之外）：brain CLI 新增 VitePress-only `site` 域（MkDocs 移除）；skills 仓 `llm-wiki` 瘦身为知识治理（lint/drift/export/pdf/move/clean）；tenant 的 `tz docs` 按职责转发 brain `site` 与 llm-wiki。
 - 配套测试：`packages/dsh-llm-wiki/tests/lib.test.mjs`（16 项）与 `tests/plugin.test.mjs`（6 项），覆盖 TOML、lint/drift、项目门控、只读行为、skill provider 与无写/站点工具注册。
+- 第二阶段写操作（同一 0.0.0 开发版，仍未发布）：`llm_wiki` 新增 `action=clean`（按项目 `clean.rules` / 自定义规则 JSON 做出口层替换与人工报告，默认 `external`，可切 `internal`；隐藏目录项跳过，`report` 命中永不自动改）、`action=move`（移动文件/目录并重算 `docsRoot` 下相对链接，保留目录尾斜杠，优先 `git mv` 失败回退文件系统移动）与 `action=export`（生成 `llms.txt` 索引，支持 `summary`）。三者统一**默认只写预览、`apply=true` 才写盘**，并限制目标在项目根内；预览/应用均返回可读报告与机器字段。
+- 第二阶段同时更新 `lib.js` 的新纯函数（Python 风格替换/正则编译、clean/export/move 运行器）、`index.js` 工具参数与分派、skill 文档的 DSH 工具说明、README/DETAIL/locale；测试扩展为 `lib.test.mjs` 23 项 + `plugin.test.mjs` 9 项（共 32 项）。PDF 仍未移植（继续用 skills CLI），站点/导航仍归 `brain site`。
 
 ## [@caleee/dsh-rtk@0.1.4] - 2027-01-02
 

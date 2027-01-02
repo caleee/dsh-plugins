@@ -101,6 +101,12 @@ user-invocable: true
 > （逐条罗列必与实现漂移）。会写盘/删除的命令（`clean`／`move`）用前先看
 > `--help` 里的预演/确认旗标。
 
+> **在 DeepSeek Harness（DSH）中**：本 skill 随 `@caleee/dsh-llm-wiki` 插件提供
+> `llm_wiki` 工具，覆盖 `lint`／`drift`／`clean`／`move`／`export`。`clean`／`move`／`export`
+> 默认只返回预览（不写盘），必须先把预览给用户看、经用户明确同意后才传 `apply: true`；
+> `clean` 只会改 `replace` 命中，`report` 始终只报告。写操作限制在项目根内；站点／导航仍由
+> `brain site` 提供，本工具不建站、不调用 Python CLI。`pdf` 仍由 skills 仓 CLI 处理。
+
 > **`llmwiki pdf` 属可选项**：只有「出带图 PDF」时才需要 `mmdc`，其余命令都不依赖它。
 > 真要跑而没有 Chromium，**不必再装一份浏览器**——复用本机 Playwright 的 headless shell 即可：
 > `PUPPETEER_EXECUTABLE_PATH=~/Library/Caches/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-mac-arm64/chrome-headless-shell mmdc -i x.mmd -o x.png`

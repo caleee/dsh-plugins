@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "LLM Wiki — Knowledge Governance and Read-only Checks",
-    "description": "Self-contained llm-wiki skill plus a read-only per-project knowledge-base tool: lint (directory budget, broken links, optional orphan and semantic checks) and drift (upstream git commit time vs local analysis). No site build, no file writes; the tool is off until a project directory is enabled in the settings page.",
+    "title": "LLM Wiki — Knowledge Governance and Safe Edits",
+    "description": "Self-contained llm-wiki skill plus per-project knowledge-base tools: lint (directory budget, broken links, optional orphan and semantic checks), drift (upstream git commit time vs local analysis), and preview-first clean/move/export writes that only touch disk with apply=true. No site build or Python CLI; the tools stay off until a project directory is enabled in the settings page.",
     "detail": "docs/DETAIL.md"
   }
 }
