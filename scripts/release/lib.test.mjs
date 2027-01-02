@@ -28,7 +28,9 @@ test('semver compare / bump', () => {
 test('config: multi-plugin tag + legacy tag resolution', () => {
   const config = loadConfig(ROOT)
   assert.equal(tagFor(config, '@caleee/dsh-pipeline', '0.2.1'), '@caleee/dsh-pipeline@0.2.1')
-  assert.deepEqual(tagCandidates(config, '@caleee/dsh-pipeline', '0.2.0'), ['@caleee/dsh-pipeline@0.2.0', 'v0.2.0'])
+  assert.deepEqual(tagCandidates(config, '@caleee/dsh-pipeline', '0.2.0'), ['@caleee/dsh-pipeline@0.2.0'])
+  const legacyConfig = { ...config, legacyTags: { '@caleee/dsh-pipeline': { '0.2.0': 'v0.2.0' } } }
+  assert.deepEqual(tagCandidates(legacyConfig, '@caleee/dsh-pipeline', '0.2.0'), ['@caleee/dsh-pipeline@0.2.0', 'v0.2.0'])
   assert.deepEqual(tagCandidates(config, '@caleee/other', '0.1.0'), ['@caleee/other@0.1.0'])
   assert.equal(changelogHeadingFor(config, '@caleee/dsh-pipeline', '0.2.1'), '@caleee/dsh-pipeline@0.2.1')
   assert.ok(changelogHeadingCandidates(config, '@caleee/dsh-pipeline', '0.2.0').includes('0.2.0'))
@@ -143,12 +145,14 @@ test('isPrivatePlugin classifies private: true as self-use and everything else a
 
 test('releasedVersionsFromTags reads canonical, legacy and custom-format tags', () => {
   const config = loadConfig(ROOT)
-  const tags = ['@caleee/dsh-pipeline@0.2.1', '@caleee/dsh-pipeline@0.2.2', '@caleee/dsh-pipeline@0.2.0', 'v0.2.0', '@caleee/other@1.0.0']
+  const tags = ['@caleee/dsh-pipeline@0.2.1', '@caleee/dsh-pipeline@0.2.2', '@caleee/dsh-pipeline@0.2.0', '@caleee/other@1.0.0']
   const released = releasedVersionsFromTags(config, '@caleee/dsh-pipeline', tags)
   assert.deepEqual(released.map((item) => item.version), ['0.2.2', '0.2.1', '0.2.0'])
   assert.equal(released[0].tag, '@caleee/dsh-pipeline@0.2.2')
   assert.equal(released[2].tag, '@caleee/dsh-pipeline@0.2.0')
-  assert.deepEqual(releasedVersionsFromTags(config, '@caleee/dsh-pipeline', ['v0.2.0']), [{ version: '0.2.0', tag: 'v0.2.0' }])
+  assert.deepEqual(releasedVersionsFromTags(config, '@caleee/dsh-pipeline', ['v0.2.0']), [])
+  const legacyConfig = { ...config, legacyTags: { '@caleee/dsh-pipeline': { '0.2.0': 'v0.2.0' } } }
+  assert.deepEqual(releasedVersionsFromTags(legacyConfig, '@caleee/dsh-pipeline', ['v0.2.0']), [{ version: '0.2.0', tag: 'v0.2.0' }])
   assert.deepEqual(releasedVersionsFromTags(config, '@caleee/dsh-pipeline', []), [])
   assert.deepEqual(releasedVersionsFromTags(config, '@caleee/unknown', tags), [])
   assert.deepEqual(releasedVersionsFromTags(config, '@caleee/dsh-pipeline', tags.join('\n')).map((item) => item.version), ['0.2.2', '0.2.1', '0.2.0'])

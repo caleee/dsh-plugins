@@ -57,7 +57,7 @@ pnpm release:check --strict && gh release view "<package>@$(jq -r .nextVersion /
 
 ## 4. 后续版本
 
-同 `docs/RELEASING.md` / `dsh-plugin-release` skill：每次只发布一个插件；tag = `<package>@<version>`（旧 `v0.2.0` 为历史例外）；市场型 `versions` 自动按 SemVer 降序追加、`source.commit` 指向 release commit；自用型跳过市场更新，但保留同样的 release commit、tag、GitHub Release、tarball 与 `release-check --strict` 校验。两类插件发布后都要更新 `CHANGELOG.md` 对应版本章节并推 tag。
+同 `docs/RELEASING.md` / `dsh-plugin-release` skill：每次只发布一个插件；tag = `<package>@<version>`；市场型 `versions` 自动按 SemVer 降序追加、`source.commit` 指向 release commit；自用型跳过市场更新，但保留同样的 release commit、tag、GitHub Release、tarball 与 `release-check --strict` 校验。两类插件发布后都要更新 `CHANGELOG.md` 对应版本章节并推 tag。
 
 ## 5. 给 agent 的入口
 

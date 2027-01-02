@@ -102,7 +102,7 @@ dsh --profile <profile> --dump-config | grep -n dsh-pipeline
 
 ## 版本与发布
 
-版本真源是 `package.json` 的 `version`；发布遵循 SemVer + `CHANGELOG.md`，每个版本对应 annotated tag `<package>@<version>`（`0.2.0` 历史为 `v0.2.0`）、GitHub Release 与 `market/index.json`（GitHub 分发，不发 npm 包）；由 agent-LLM 驱动的 `scripts/release.mjs` + GitHub Action 自动化完成（`plan --llm` 生成版本/变更摘要，`publish`/`release.yml` 执行发版并更新市场），流程与校验见仓库根 [docs/RELEASING.md](../../docs/RELEASING.md)、项目 skill `dsh-plugin-release` 与 `pnpm release:check`。安装建议 pin tag 或 commit sha（见上）。
+版本真源是 `package.json` 的 `version`；发布遵循 SemVer + `CHANGELOG.md`，每个版本对应 annotated tag `<package>@<version>`、GitHub Release 与 `market/index.json`（GitHub 分发，不发 npm 包）；由 agent-LLM 驱动的 `scripts/release.mjs` + GitHub Action 自动化完成（`plan --llm` 生成版本/变更摘要，`publish`/`release.yml` 执行发版并更新市场），流程与校验见仓库根 [docs/RELEASING.md](../../docs/RELEASING.md)、项目 skill `dsh-plugin-release` 与 `pnpm release:check`。安装建议 pin tag 或 commit sha（见上）。
 
 ## 状态与兼容
 

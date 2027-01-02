@@ -105,6 +105,6 @@ git ls-remote origin "refs/tags/<tag>"
 - 不使用 npm 发布（本项目 GitHub-only）；不手工打/移动 tag；不跳过 `release:check`。
 - LLM 计划里不得编造未发生的变更；发布计划必须由 agent 对照 `git log` 审核后才发布。
 - 发布/推送必须在用户明确要求后进行；只读 `plan` 不在此限。
-- 不把 `release.config.json` 的 `legacyTags` 用于新版本（仅 0.2.0 → `v0.2.0` 历史兼容）。
+- 不为新版本配置 `legacyTags`（该字段只用于尚未迁移的历史 tag 映射）。
 - 自用型插件（`private: true`）不得写入 `market/index.json`；不用 `private` 标记市场型插件。
 - 不把仓库级/其他插件条目混入 `[Unreleased]`（发布时会被整段搬入当前插件版本）。

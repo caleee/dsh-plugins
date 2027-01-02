@@ -124,7 +124,7 @@ export function tagFor(config, name, version) {
   return config.tagFormat.replaceAll('{name}', name).replaceAll('{version}', version)
 }
 
-/** Legacy tag for an already published version, if configured (e.g. v0.2.0). */
+/** Legacy tag for an already published version, if configured. */
 export function legacyTagFor(config, name, version) {
   return config.legacyTags?.[name]?.[version] ?? null
 }

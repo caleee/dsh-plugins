@@ -129,7 +129,7 @@ pnpm release:check    # 版本/CHANGELOG/tag/市场索引一致性（--strict �
 ## 版本、Tag 与市场索引
 
 - **语义化版本**：版本真源是各插件 `packages/<dir>/package.json` 的 `version`；`engines.dsh` 是 DSH 兼容范围（不是插件版本）。当前版本见 [CHANGELOG.md](CHANGELOG.md)。
-- **Tag / Release（两类都有）**：每个发布版本对应 annotated tag `<package>@<version>`（历史 `0.2.0` 保留 `v0.2.0`）与 GitHub Release（含 `npm pack` 的 tarball 附件；**不发 npm 包**）。安装时建议 pin tag 或 commit sha：
+- **Tag / Release（两类都有）**：每个发布版本对应 annotated tag `<package>@<version>` 与 GitHub Release（含 `npm pack` 的 tarball 附件；**不发 npm 包**）。安装时建议 pin tag 或 commit sha：
   ```sh
   dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-pipeline@0.2.3&path:/packages/dsh-pipeline"
   ```

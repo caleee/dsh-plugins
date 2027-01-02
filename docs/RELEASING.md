@@ -15,7 +15,7 @@
 - **新包初始版本**：新插件 `package.json` 初始写 `0.0.0`（未发布开发版），首次发布用 `--bump minor` 得 `0.1.0`（或 `--version <高于当前版本>`）。
 - **单包单一真源**：每个插件自己的 `packages/<dir>/package.json` 的 `version`（`<dir>` 是插件目录名，如 `dsh-pipeline`；`<package>` 是 scoped 包名，如 `@caleee/dsh-pipeline`；`<profile>` 是 DSH profile）。`CHANGELOG.md`、Git tag、GitHub Release、市场型插件的 `market/index.json` 均引用它，由 `pnpm release:check` 校验一致。
 - **兼容性范围不是版本号**：`engines.dsh` 声明可运行的 DSH 版本范围（当前 `>=0.4.0-rc.2 <0.5.0`），`peerDependencies` 的官方 DSH 包保持同范围；`engines.node` 与 DSH 对齐。**不写 `workspace:`**。
-- **Tag 约定（多插件）**：`<package>@<version>`（例如 `@caleee/dsh-pipeline@0.2.1`、`@caleee/dsh-brain-capture@0.1.0`）；两类插件都用 canonical tag，annotated tag 的 message 模板在 `release.config.json#tagMessage`（默认 `{tag} — 发布 {name} {version}`，支持 `{tag}`/`{name}`/`{version}`；由 `scripts/release.mjs` 的 `git tag -a <tag> -m` 消费）。历史 `v0.2.0` 保留为 legacy，通过 `release.config.json` 的 `legacyTags` 映射；新版本一律用 canonical tag。
+- **Tag 约定（多插件）**：`<package>@<version>`（例如 `@caleee/dsh-pipeline@0.2.1`、`@caleee/dsh-brain-capture@0.1.0`）；两类插件都用 canonical tag，annotated tag 的 message 模板在 `release.config.json#tagMessage`（默认 `{tag} — 发布 {name} {version}`，支持 `{tag}`/`{name}`/`{version}`；由 `scripts/release.mjs` 的 `git tag -a <tag> -m` 消费）。所有版本（含 `0.2.0`）均使用 canonical tag；`0.2.0` 的历史 tag 已迁移为 `@caleee/dsh-pipeline@0.2.0`。
 - **CHANGELOG 标题**：新版本用 `## [<package>@<version>] - YYYY-MM-DD`；历史 0.2.0 的 `## [0.2.0]` 通过 `legacyChangelogHeadings` 兼容。`[Unreleased]` 是发布脚本优先搬入新版本的唯一区块；**多插件仓库中 `[Unreleased]` 只放即将发布的那一个插件的条目**（整段会被搬入），仓库级/发版工具/文档口径等不归属单个插件的变更放在 `## [Repository] - YYYY-MM-DD` 节（脚本不会搬入）。
 - **市场索引（仅市场型）**：`market/index.json`（format 1，Git source）。每个市场型插件的显示元数据（title/description/icon/author/homepage/repository）自动从包内 `locale`、`icon`、`package.json` 生成/刷新；`versions[]` 按 SemVer 降序，`source.commit` 固定为该版本的 release commit（tag 指向它），`engines.dsh` 与包一致。**自用型插件（`private: true`）不得出现在 `market/index.json`**；`release.mjs publish` 与 `release-check` 都会强制这一点。
 - **GitHub Release（两类都创建）**：每个 tag 一个 Release；notes 来自脚本生成的 Release notes（安装段 + 对应 CHANGELOG 正文）；市场型 notes 含市场索引行，自用型 notes 标注“自用型插件（不进入插件市场索引）”；附件是 `npm pack` 的 tarball（仅归档/离线安装用，不是 npm 发布）。
@@ -128,11 +128,11 @@ Action 自检：`release.yml` 的 composite action 在发布前运行 `pnpm test
   - 市场型市场索引未推：`git push origin main`；若脚本在 commit A 后中断，可手工按 `release-check` 提示补 `market/index.json`（但不要移动 tag/改 source.commit）；自用型无市场索引步骤，不存在此恢复分支。
 - **绝不** `npm publish`、不重打/移动已发布 tag、不改已发布版本的 `source.commit`、不手改已发布 CHANGELOG 历史（可新增修订说明）、不让自用型插件进入市场索引。
 - **回滚**：安装旧 tag/commit：`dsh plugin --profile <profile> remove <package>` → `add "github:caleee/dsh-plugins#<old-tag>&path:/packages/<dir>"` → 重启宿主；市场历史版本保留在 `versions[]`（市场型），客户端可安装任一精确版本（当前市场的版本选择以客户端为准）。
-- 历史：v0.2.0 是首次发布（tag `v0.2.0`、Release v0.2.0）；从 v0.2.1 起使用 canonical tag `<package>@<version>` 与 `## [<package>@<version>]` CHANGELOG 标题。
+- 历史：0.2.0 是首次发布，tag 已统一为 `@caleee/dsh-pipeline@0.2.0`；所有版本均使用 canonical tag `<package>@<version>` 与 `## [<package>@<version>]` CHANGELOG 标题（0.2.0 的旧 CHANGELOG 标题仍由 `legacyChangelogHeadings` 兼容）。
 
 ## 7. 当前状态（2027-01-01）
 
-- **市场型**：`@caleee/dsh-pipeline`，已发布 `0.2.0`（legacy tag `v0.2.0`）、`0.2.1`、`0.2.2`、`0.2.3`（canonical tag `@caleee/dsh-pipeline@0.2.3`；见 Release 与市场索引）。
+- **市场型**：`@caleee/dsh-pipeline`，已发布 `0.2.0`、`0.2.1`、`0.2.2`、`0.2.3`（canonical tag `@caleee/dsh-pipeline@0.2.3`；见 Release 与市场索引）。
 - **自用型**：`@caleee/dsh-brain-capture`（`private: true`），迁移自 brain 仓并完成正规化；已发布 `0.1.0`、`0.1.1`（tag `@caleee/dsh-brain-capture@0.1.1`、GitHub Release + tarball `caleee-dsh-brain-capture-0.1.1.tgz`），**未进入 `market/index.json`**；安装走 GitHub tag + `path:/packages/dsh-brain-capture` 或本地 link。
 - **自用型**：`@caleee/dsh-feedback`（`private: true`），已发布 `0.1.0`、`0.1.1`（tag `@caleee/dsh-feedback@0.1.1`、GitHub Release + tarball `caleee-dsh-feedback-0.1.1.tgz`），**未进入 `market/index.json`**；安装走 GitHub tag + `path:/packages/dsh-feedback` 或本地 link。
 - 市场索引：`market/index.json`；安装说明见根 README。

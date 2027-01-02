@@ -8,11 +8,6 @@
   "gitUrl": "https://github.com/caleee/dsh-plugins.git",
   "tagFormat": "{name}@{version}",
   "changelogHeadingFormat": "{name}@{version}",
-  "legacyTags": {
-    "@caleee/dsh-pipeline": {
-      "0.2.0": "v0.2.0"
-    }
-  },
   "legacyChangelogHeadings": {
     "@caleee/dsh-pipeline": {
       "0.2.0": "0.2.0"

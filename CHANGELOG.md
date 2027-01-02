@@ -305,5 +305,5 @@
 - finish 协议先提交后回填导致被 git 跟踪的计划留下未提交改动；改为先回填计划再以精确 pathspec 提交。
 - 审查/门禁结果不检测通过后的代码改动；现与工作树指纹绑定。
 
-[Unreleased]: https://github.com/caleee/dsh-plugins/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/caleee/dsh-plugins/releases/tag/v0.2.0
+[Unreleased]: https://github.com/caleee/dsh-plugins/compare/@caleee/dsh-pipeline@0.2.0...HEAD
+[0.2.0]: https://github.com/caleee/dsh-plugins/tree/@caleee/dsh-pipeline@0.2.0
