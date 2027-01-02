@@ -174,6 +174,53 @@
           }
         }
       ]
+    },
+    {
+      "name": "@caleee/dsh-commit-message",
+      "title": {
+        "en": "Commit Message — Conventional Commits + auto-push per repo",
+        "zh": "Commit Message — 提交规范与按仓库提交后自动推送"
+      },
+      "description": {
+        "en": "Self-contained commit-message skill (Conventional Commits: English type, Chinese subject/body, no emoji, explain why) plus an opt-in per-repository push switch: after a successful agent git commit in a configured repository, the plugin runs git push (when no upstream exists, git push -u origin HEAD if origin is configured). Off by default; push failures are reported without affecting the commit.",
+        "zh": "自包含的 commit-message skill（Conventional Commits：Type 英文、subject/body 中文、禁 emoji、写 why）加上按仓库配置的自动推送开关：在已配置的仓库中，agent 成功执行 git commit 后插件自动 git push（无上游时若已配置 origin 则 git push -u origin HEAD）。默认全部关闭；推送失败只提醒，不影响提交本身。"
+      },
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9ImNvbW1pdC1tZXNzYWdlIj4KICA8cmVjdCB4PSIzIiB5PSIzIiB3aWR0aD0iNTgiIGhlaWdodD0iNTgiIHJ4PSIxNCIgZmlsbD0iIzFmMjkzNyIvPgogIDxjaXJjbGUgY3g9IjIwIiBjeT0iMzIiIHI9IjgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzYwYTVmYSIgc3Ryb2tlLXdpZHRoPSIzLjUiLz4KICA8cGF0aCBkPSJNMjggMzJoMjJNNDQgMjZsNiA2LTkgNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNjBhNWZhIiBzdHJva2Utd2lkdGg9IjMuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiAgPHBhdGggZD0iTTE0IDE2aDMwYTYgNiAwIDAgMSA2IDZ2MyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZTVlN2ViIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgb3BhY2l0eT0iMC43NSIvPgo8L3N2Zz4K",
+      "author": "caleee",
+      "homepage": "https://github.com/caleee/dsh-plugins/tree/main/packages/dsh-commit-message#readme",
+      "repository": {
+        "url": "https://github.com/caleee/dsh-plugins",
+        "directory": "packages/dsh-commit-message"
+      },
+      "metadata": {
+        "category": "workflow",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "deepseek-harness",
+          "git",
+          "commit",
+          "commit-message",
+          "conventional-commits",
+          "push"
+        ],
+        "labels": []
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1798853363,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/caleee/dsh-plugins.git",
+            "commit": "c0f4c8655a92d55e7aca90406b98f08637dd9a3f",
+            "path": "packages/dsh-commit-message"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.2 <0.5.0"
+          }
+        }
+      ]
     }
   ]
 }
