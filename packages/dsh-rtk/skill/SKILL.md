@@ -8,7 +8,7 @@ description: 读懂并正确使用本插件产生的 RTK 压缩提示（省略�
 本插件（`@caleee/dsh-rtk`）通过外部 `rtk` CLI（≥ 1.4.0）以两种形态节省上下文。两者**独立开关、分别统计**：
 
 - **prefix**：按 agent 遮蔽 `bash`/`pwsh`，在**执行前**把命令改为经过独立校验的 `rtk` 工具命令（默认检测到 rtk 就绪即开启）：加 `rtk ` 前缀，或 RTK 1.4.0 的已知规范化形式（`cat`/`head`/`tail` → `rtk read`、`vitest run` → `rtk vitest`）。只改写简单命令；复合命令逐段改写。改写不改变退出码语义、不丢参数、不在 `npm run <script>` 这类脚本上动手。`rtk bypass <cmd>` 是唯一干净的绕开写法。
-- **pipe**：默认关闭，在设置卡显式开启后，把**已完成**的 bash/pwsh 前台输出交给 `rtk pipe -f <filter>`、本地清理或窗口处理；只有压缩后真正更小且通过护栏才采纳。有损压缩前会把完整原文写入 spill 文件。
+- **pipe**：默认开启（与 prefix 一起随 rtk 就绪自动启用，可在设置卡关闭），把**已完成**的 bash/pwsh 前台输出交给 `rtk pipe -f <filter>`、本地清理或窗口处理；只有压缩后真正更小且通过护栏才采纳。有损压缩前会把完整原文写入 spill 文件。
 
 完整口径以 `docs/DETAIL.md` 为准；本 skill 给模型看最常用的部分。
 

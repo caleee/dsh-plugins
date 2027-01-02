@@ -3,7 +3,7 @@
 把 [RTK](https://github.com/rtk-ai/rtk)（Rust Token Killer）接入 DeepSeek Harness（DSH），在不破坏工具契约的前提下节省上下文。市场型插件。
 
 - **prefix（默认形态）**：按 agent 遮蔽 `bash`（无 `bash` 时用 `pwsh`），执行前把简单命令改写为 `rtk <cmd>`。改写结果经独立校验：只允许加一个 `rtk ` 前缀，或 RTK 1.4.0 的已知规范化改写（`cat …` → `rtk read …`，`head`/`tail` → `rtk read <file> --head-lines/--tail-lines N`，`vitest run` / `npx|pnpm [exec] vitest run` → `rtk vitest …`），参数须逐一保留、未动段逐字符不变、分隔符序列一致、不得丢词；详情 flag、脚本运行、危险装饰器与复杂 shell 构造一律不改写。检测到 `rtk ≥ 1.4.0` 时默认开启，缺失或过旧时自动降级；`rtk rewrite` 拒绝时，带说明直接终止，无说明经宿主审批（仅 `allowed-once` 才执行原命令）。
-- **pipe（默认关闭）**：在 `tools/post-execute` 对已完成的 shell 输出做带护栏的压缩（`rtk pipe -f <filter>`、ANSI/进度帧清理、日志窗口、测试通过行剔除）。有损压缩前把完整原文写入 spill 文件（`warnHint` 只控制是否附加回读路径提示行）；只有最终可见字节严格小于原始字节 × `minGainRatio` 且通过护栏才采纳。读源码/文档的输出不压缩。
+- **pipe（默认开启）**：在 `tools/post-execute` 对已完成的 shell 输出做带护栏的压缩（`rtk pipe -f <filter>`、ANSI/进度帧清理、日志窗口、测试通过行剔除）。有损压缩前把完整原文写入 spill 文件（`warnHint` 只控制是否附加回读路径提示行）；只有最终可见字节严格小于原始字节 × `minGainRatio` 且通过护栏才采纳。读源码/文档的输出不压缩。
 - **设置卡与统计页**：Web GUI 的 Plugins → RTK 卡片可运行时调整；Settings → RTK 统计页分形态展示改写/压缩次数与节省（token 为估算值：字节 / 4）。
 - **模型说明**：常驻一行摘要 + 虚拟 skill `rtk`（按需加载），教模型读懂省略标记并回读细节。
 - **数据隔离**：数据写入 `$DSH_HOME/rtk/`：插件统计事件在 `dsh-events.db`，rtk 自身账本经 `RTK_DB_PATH=history.db` 与 `RTK_RECALL_DB=recall.db` 隔离。
@@ -43,7 +43,7 @@ dsh plugin --profile <profile> remove @caleee/dsh-rtk
 - id: dsh-rtk
   name: '@caleee/dsh-rtk'
   config:
-    enabledForms: [prefix]
+    enabledForms: [prefix, pipe]
 ```
 
 环境没有 `rtk` 时也可先安装：prefix 不会挂载，统计页状态显示 `missing`，`rtk` 装入 `PATH` 并重启 DSH 后恢复。
@@ -59,7 +59,7 @@ dsh plugin --profile <profile> remove @caleee/dsh-rtk
 
 ### pipe
 
-默认关闭。在设置卡勾选「启用 pipe 形态（结果压缩）」后，已经完成的 `bash`/`pwsh` 前台输出按下述顺序处理：
+默认开启（与 prefix 一起随 rtk 就绪自动启用，可在设置卡取消勾选关闭）。已经完成的 `bash`/`pwsh` 前台输出按下述顺序处理：
 
 1. 读源码/文档类文件命令（`cat`/`head`/`tail`/`less`/`more`/`sed -n`/`nl`/`bat`/`tac`/`strings`/`od`/`xxd`/`hexdump`/`cut`，操作数为非日志扩展名文件）→ 不压缩；`grep`/`rg` 走 `grep` 过滤器；
 2. 日志类目标（操作数带 `.log`/`.out`/`.err`/`.jsonl`/`.ndjson`/`.trace`/`.dump` 扩展名的读文件命令，或 `tail -f`/`journalctl`/`dmesg`/`kubectl logs`/`docker logs`/dev server 等日志命令）→ 本地 ANSI/进度帧清理 + 窗口（头 `windowHeadLines`、尾 `windowTailLines`，中段 `[+N lines omitted]`）；`logFilterMode` 仅 `off|skip`，`skip` 时移除 `window`/`hook` 过滤器（日志类直接 `no-filter`，prefix 也不改写日志类命令），不参与日志分类；
@@ -75,8 +75,8 @@ dsh plugin --profile <profile> remove @caleee/dsh-rtk
 
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
-| `enabled` | 未设置（自动） | `true` 强制开启、`false` 强制关闭；自动 = 检测到 rtk ≥ 1.4.0 时 prefix 开启（pipe 仍看 `enabledForms`） |
-| `enabledForms` | `['prefix']` | 启用的形态；pipe 需主动加入 `pipe` |
+| `enabled` | 未设置（自动） | `true` 强制开启、`false` 强制关闭；自动 = 检测到 rtk ≥ 1.4.0 时按 `enabledForms` 启用（默认 prefix 与 pipe 都开） |
+| `enabledForms` | `['prefix', 'pipe']` | 启用的形态；默认两者都开启，移除 `pipe` 或 `prefix` 可单独关闭 |
 | `enabledFilters` | 8 个默认过滤器 | 参与 pipe 的 rtk 过滤器子集：`git-log`、`git-diff`、`git-status`、`grep`、`find`、`vitest`、`window`、`hook` |
 | `denyCommands` | `[]` | 永不改写的命令头（如 `aws`）；不影响同一条命令中其他段 |
 | `minBytes` | `256` | stdout 小于该字节数不压缩 |

@@ -177,7 +177,7 @@ function shellExec(agent, command, overrides = {}) {
 test('readConfig defaults and clamps', () => {
   const defaults = readConfig(Config({}))
   assert.equal(defaults.enabledPinned, undefined)
-  assert.deepEqual(defaults.forms, ['prefix'])
+  assert.deepEqual(defaults.forms, ['prefix', 'pipe'])
   assert.deepEqual(defaults.denyCommands, [])
   assert.deepEqual(defaults.enabledFilters, DEFAULT_FILTERS)
   assert.equal(defaults.minBytes, RUNTIME_DEFAULTS.minBytes)
@@ -222,8 +222,8 @@ test('apply wires remote service, usage section, virtual skill and installs bash
   assert.equal(status.ready, true)
   assert.equal(status.effective, true)
   assert.equal(status.enabledMode, 'auto')
-  assert.deepEqual(status.forms, ['prefix'])
-  assert.deepEqual(status.activeForms, ['prefix'])
+  assert.deepEqual(status.forms, ['prefix', 'pipe'])
+  assert.deepEqual(status.activeForms, ['prefix', 'pipe'])
   assert.equal(status.shadows.agents, 1)
   const detected = await svc.detect()
   assert.equal(detected.rtk.status, 'ready')
@@ -237,7 +237,8 @@ test('apply wires remote service, usage section, virtual skill and installs bash
   assert.ok(usage.includes('已对 shell 命令启用 RTK 改写'))
   assert.ok(usage.includes('rtk bypass'))
   assert.ok(usage.includes('history.db'))
-  assert.equal(usage.includes('输出压缩'), false)
+  assert.ok(usage.includes('输出压缩'))
+  assert.ok(usage.includes('dsh-events.db'))
 
   // embedded skill provider
   assert.equal(ctx.skillProviders.length, 1)
@@ -653,11 +654,11 @@ test('pipe handler respects disabled form, prior decisions, downstream blocks an
   const exec = shellExec(agent, 'git log', { callId: 'c1' })
   let nextDecision = { kind: 'accept' }
 
-  // disabled by default (pipe not in forms)
+  // pipe excluded from forms -> disabled
   {
     const ctx = makeCtx({ agents: [agent] })
     const mock = makeRunner({ pipe: () => ({ ok: true, text: 'commit abcdef1234567\nx' }) })
-    apply(ctx, Config({}), { homeDir: home, runner: mock.runner })
+    apply(ctx, Config({ enabledForms: ['prefix'] }), { homeDir: home, runner: mock.runner })
     await new Promise((resolve) => resolve())
     const handler = ctx.listeners.get('tools/post-execute')[0]
     const decision = await handler(exec, okResult, async () => ({ kind: 'accept', content: [{ type: 'text', text: 'upstream replaced' }] }))

@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
 
     const ALL_FILTERS = ['git-log', 'git-diff', 'git-status', 'grep', 'find', 'vitest', 'window', 'hook']
     const DEFAULTS = {
-      enabledForms: ['prefix'],
+      enabledForms: ['prefix', 'pipe'],
       enabledFilters: ALL_FILTERS,
       denyCommands: [],
       minBytes: 256,

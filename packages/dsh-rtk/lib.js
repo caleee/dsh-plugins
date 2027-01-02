@@ -22,7 +22,7 @@ export const UNSAFE_HEADS = ['sudo', 'uv', 'timeout', 'nice', 'xargs']
 export const WRAPPER_HEADS = ['env', 'command', 'time', 'nohup']
 
 export const RUNTIME_DEFAULTS = Object.freeze({
-  enabledForms: ['prefix'],
+  enabledForms: ['prefix', 'pipe'],
   denyCommands: [],
   enabledFilters: [...DEFAULT_FILTERS],
   minBytes: 256,

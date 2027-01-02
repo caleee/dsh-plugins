@@ -20,7 +20,7 @@
 
 - 只在有原 `bash`（agent 无 bash 时用 `pwsh`）可见注册的 agent 上安装 shadow；通过 `agent.ctx.tools.getRegistration(name, agent)` 读取该 agent 的可见定义，用 `agent.ctx.tools.register(shadow)` 注册**只对该 agent 生效**的同名定义（DSH 官方支持的同名遮蔽）。
 - shadow 是原定义浅拷贝，**只覆盖 `execute`**：保留原 `parameters` schema、`description`、`output`、`presentCall/presentResult`、`finalizeContent`、`timeoutMs` 等全部契约字段；通过 `exec.arguments`（只读副本）读取命令，调用 `orig.execute` 时传入新的参数对象。
-- 首次 `agent/created`、`tools/change` 与 `loader/volatile-update`（设置保存后热更新）时重新同步；卸载时逐一释放。只有在 probe 为 `ready` 时才安装 shadow；是否真正改写由每次调用时读取的 volatile 配置决定。`rtk` 就绪但用户在配置里未设置 `enabled` 时 prefix 默认开启；显式 `enabled: true/false` 可强制开/关；关闭 prefix 或从 `enabledForms` 移除 `prefix` 后，已安装的影子随热更新撤下并恢复原工具。
+- 首次 `agent/created`、`tools/change` 与 `loader/volatile-update`（设置保存后热更新）时重新同步；卸载时逐一释放。只有在 probe 为 `ready` 时才安装 shadow；是否真正改写由每次调用时读取的 volatile 配置决定。`rtk` 就绪但用户在配置里未设置 `enabled` 时按 `enabledForms`（默认同时含 `prefix` 与 `pipe`）启用；显式 `enabled: true/false` 可强制开/关；关闭 prefix 或从 `enabledForms` 移除 `prefix` 后，已安装的影子随热更新撤下并恢复原工具。
 - 不改 `tools/pre-execute` 的参数：**审批/沙箱/守卫看到的是原始命令**。因此本插件只改写「不会被审批策略误判为另一件事」的命令子集；`rm -rf`、`git push --force` 这类危险命令不在改写面。
 
 ### 2.2 改写流程与校验（不信任 `rtk rewrite` 输出）
@@ -79,8 +79,8 @@
 
 | 字段 | 默认 | 读取时机 | 说明 |
 | --- | --- | --- | --- |
-| `enabled` | 无默认（跟随 rtk 就绪） | volatile | `true` 强制开、`false` 强制关；自动模式下 rtk≥1.4.0 即开 prefix（pipe 仍看 `enabledForms`） |
-| `enabledForms` | `['prefix']` | volatile | 启用的形态：`prefix`、`pipe`（pipe 需显式加入） |
+| `enabled` | 无默认（跟随 rtk 就绪） | volatile | `true` 强制开、`false` 强制关；自动模式下 rtk≥1.4.0 即按 `enabledForms` 启用（默认 prefix 与 pipe 都开） |
+| `enabledForms` | `['prefix', 'pipe']` | volatile | 启用的形态：`prefix`、`pipe`（默认两者都开启） |
 | `enabledFilters` | 8 个默认过滤器 | volatile | 参与 pipe 的过滤器子集 |
 | `denyCommands` | `[]` | volatile | 永不改写的命令头（如 `aws`） |
 | `minBytes` | `256` | volatile | stdout 小于该字节数不压缩 |

@@ -86,7 +86,7 @@ export function buildUsageText({ activeForms = [], ready = true } = {}) {
 
 export const Config = Schema.object({
   enabled: Schema.boolean().volatile().description('总开关；不设时跟随 rtk>=1.4.0 就绪状态自动启用，手动切换后固定。'),
-  enabledForms: Schema.array(Schema.union(['prefix', 'pipe'])).default([...RUNTIME_DEFAULTS.enabledForms]).volatile().description('启用的形态：prefix（按 agent 改写命令，默认开）与 pipe（压缩 shell 结果，默认关）。'),
+  enabledForms: Schema.array(Schema.union(['prefix', 'pipe'])).default([...RUNTIME_DEFAULTS.enabledForms]).volatile().description('启用的形态：prefix（按 agent 改写命令）与 pipe（压缩 shell 结果），两者默认开启。'),
   denyCommands: Schema.array(Schema.string()).default([]).volatile().description('额外永不改写的命令头（命令名/二进制名，如 aws、kubectl）。'),
   enabledFilters: Schema.array(Schema.string()).default([...RUNTIME_DEFAULTS.enabledFilters]).volatile().description('允许的 pipe filter 白名单。'),
   minBytes: Schema.natural().min(0).default(RUNTIME_DEFAULTS.minBytes).volatile().description('stdout 小于该字节数不进入压缩。'),

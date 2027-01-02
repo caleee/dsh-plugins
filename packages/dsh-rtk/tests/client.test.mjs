@@ -108,7 +108,7 @@ test('draftFromSnapshot maps host values to form state with defaults', () => {
   const empty = draftFromSnapshot(undefined)
   assert.equal(empty.enabled, 'auto')
   assert.equal(empty.prefix, true)
-  assert.equal(empty.pipe, false)
+  assert.equal(empty.pipe, true)
   assert.deepEqual(empty.filters, ALL_FILTERS)
   assert.equal(empty.denyText, '')
   assert.equal(empty.minBytes, '256')
