@@ -8,8 +8,10 @@ import {
   MANIFEST_REL, PLANS_INDEX_REL, GITIGNORE_BEGIN, GITIGNORE_END, DEFAULT_GIT_POLICY, STATUSES, EXCLUDED_DIRS,
   normalizePathEntry, normalizeEnabledProjects, isPathWithin, isProjectEnabled, normalizeRelDir, normalizeGitPolicy,
   normalizeManifest, saveManifest, detectKeyDirs, createGitRunner, resolveProjectRoot, gitTracked, gitIgnored,
-  gitStatus, gitPolicyConflicts, defaultGitPolicyFor, effectiveManifest, withGitPolicy, requiredDocPaths, renderStub,
-  docCompleteness, buildGitIgnoreRules, mergeGitIgnoreBlock, getRecipe, listRecipes, detectStacks, validateScaffoldRecord,
+  gitStatus, gitListUntrackedVisible, gitPolicyConflicts, defaultGitPolicyFor, effectiveManifest, withGitPolicy,
+  gitReconcileToken, detectGitReconcile, formatGitReconcile, executeGitReconcile,
+  requiredDocPaths, renderStub, docCompleteness, buildGitIgnoreRules, mergeGitIgnoreBlock, getRecipe, listRecipes,
+  detectStacks, validateScaffoldRecord,
   recordScaffold, missingScaffoldRecords, slugify, parsePlanIndex, listPlans, latestActivePlan, resolvePlanPath,
   createPlan, updatePlanStatus, appendPlanLog, buildResumeContext, inspectProject, checkProject, buildApplyPlan,
   applyStewardPlan, formatInspect, formatCheck, formatApplyPlan,
@@ -197,6 +199,74 @@ test('git status and policy conflicts use real git state', async (t) => {
   assert.ok(conflicts.some((c) => c.class === 'plans' && c.kind === 'ignored-while-track'))
   assert.equal(await gitStatus(root, '.agents/plans/new.md', runner), 'ignored')
   assert.equal(await gitStatus(root, '.agents/plans/index.md', runner), 'tracked')
+})
+
+test('git reconcile detects tracked/untracked state, protects with token, and only touches the confirmed classes', async (t) => {
+  const root = initRepo(t)
+  const runner = createGitRunner()
+  mkdirSync(join(root, 'src'), { recursive: true })
+  mkdirSync(join(root, '.agents/plans'), { recursive: true })
+  mkdirSync(join(root, '.agents/skills'), { recursive: true })
+  writeFileSync(join(root, 'AGENTS.md'), '# root\n')
+  writeFileSync(join(root, 'src', 'AGENTS.md'), '# nested\n')
+  writeFileSync(join(root, '.agents/plans/index.md'), '# 计划索引\n')
+  writeFileSync(join(root, '.agents/skills/.gitkeep'), '')
+  writeFileSync(join(root, MANIFEST_REL), '{}\n')
+  commitAll(root)
+
+  const local = normalizeManifest({
+    gitPolicy: { rootAgents: 'local', nestedAgents: 'local', plans: 'local', skills: 'local', state: 'local' },
+  })
+  let plan = await detectGitReconcile(root, local, runner)
+  assert.equal(plan.available, true)
+  assert.deepEqual(plan.actions.map((a) => [a.op, a.class]), [
+    ['untrack', 'rootAgents'], ['untrack', 'nestedAgents'], ['untrack', 'plans'], ['untrack', 'skills'], ['untrack', 'state'],
+  ])
+  assert.equal(plan.token, gitReconcileToken(plan.actions))
+  assert.match(formatGitReconcile(plan), /待用户确认/)
+  assert.match(formatGitReconcile(plan), new RegExp(plan.token))
+
+  const refused = await executeGitReconcile(root, local, runner, { token: 'deadbeef' })
+  assert.equal(refused.ok, false)
+  assert.equal(refused.executed.length, 0)
+  assert.equal(await gitTracked(root, 'AGENTS.md', runner), true)
+
+  const done = await executeGitReconcile(root, local, runner, { token: plan.token })
+  assert.equal(done.ok, true)
+  assert.equal(done.executed.length, 5)
+  for (const file of ['AGENTS.md', 'src/AGENTS.md', '.agents/plans/index.md', '.agents/skills/.gitkeep', MANIFEST_REL]) {
+    assert.equal(existsSync(join(root, file)), true, `working tree file kept: ${file}`)
+    assert.equal(await gitTracked(root, file, runner), false, `untracked from index: ${file}`)
+  }
+  assert.equal(done.remaining.actions.length, 0)
+  assert.equal((await gitListUntrackedVisible(root, runner)).includes('AGENTS.md'), true)
+
+  const allTrack = normalizeManifest({
+    gitPolicy: { rootAgents: 'track', nestedAgents: 'track', plans: 'track', skills: 'track', state: 'track' },
+  })
+  plan = await detectGitReconcile(root, allTrack, runner)
+  assert.ok(plan.actions.every((a) => a.op === 'track'))
+  assert.deepEqual(plan.actions.map((a) => a.class).sort(), ['nestedAgents', 'plans', 'rootAgents', 'skills', 'state'])
+  writeFileSync(join(root, '.agents/plans/new.md'), '# 新计划\n')
+  const changed = await detectGitReconcile(root, allTrack, runner)
+  assert.notEqual(changed.token, plan.token, 'a changed project state invalidates the old confirmation token')
+  const stale = await executeGitReconcile(root, allTrack, runner, { token: plan.token })
+  assert.equal(stale.ok, false)
+  assert.equal(stale.executed.length, 0)
+  assert.equal(await gitTracked(root, '.agents/plans/new.md', runner), false)
+  const tracked = await executeGitReconcile(root, allTrack, runner, { token: changed.token })
+  assert.equal(tracked.ok, true)
+  assert.equal(tracked.remaining.actions.length, 0)
+  for (const file of ['AGENTS.md', 'src/AGENTS.md', '.agents/plans/index.md', '.agents/plans/new.md', '.agents/skills/.gitkeep', MANIFEST_REL]) {
+    assert.equal(await gitTracked(root, file, runner), true, `staged after confirmation: ${file}`)
+  }
+
+  const plain = tempDir(t)
+  const nonGit = await detectGitReconcile(plain, allTrack, runner)
+  assert.deepEqual(nonGit, { available: false, actions: [], token: null })
+  assert.match(formatGitReconcile(nonGit), /不是 Git 仓库/)
+  const noop = await executeGitReconcile(plain, allTrack, runner, {})
+  assert.equal(noop.ok, true)
 })
 
 test('recipes, language stack detection, record validation and coverage', (t) => {

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Project Steward — engineering filesystem steward",
-    "description": "DSH-only project filesystem steward for non-code governance files: root and key-directory AGENTS.md / README.md / index.md, .agents/plans management with resume context, official-scaffold recipes and records with checks, and a managed .gitignore block for choosing which agent files are tracked or local per project. Nothing is overwritten and no git add/commit/push is executed. Off by default; enable projects in settings.",
+    "description": "DSH-only project filesystem steward for non-code governance files: root and key-directory AGENTS.md / README.md / index.md, .agents/plans management with resume context, official-scaffold recipes and records with checks, and a managed .gitignore block for choosing which agent files are tracked or local per project. Nothing is overwritten. Git index changes are only detected; git add / git rm --cached runs through reconcile_git after the user explicitly confirms, and commit/push never run. Off by default; enable projects in settings.",
     "detail": "docs/DETAIL.md"
   }
 }

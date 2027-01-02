@@ -15,11 +15,11 @@ user-invocable: true
 - `.ignore` 系列中的 `.gitignore` 受管区块、`.gitattributes`、`.editorconfig`；
 - 官方语言脚手架的指引、记录与核对（**不执行**脚手架）。
 
-**边界**：代码、依赖、lockfile、构建产物归语言工具链和官方脚手架/官方文档；本插件不生成代码模板、不自动 `git add/commit/push`、不撤销已跟踪文件、不生成 LICENSE 法律文本、不改 `.git/` 内部、不碰 `.env*` 值。初始化/修改前先预览并征得用户确认。
+**边界**：代码、依赖、lockfile、构建产物归语言工具链和官方脚手架/官方文档；本插件不生成代码模板、从不 `git commit/push`；`git add` / `git rm --cached` 只在检测出待处理清单、用户明确确认后通过 `reconcile_git` 执行；不自动撤销已跟踪文件、不生成 LICENSE 法律文本、不改 `.git/` 内部、不碰 `.env*` 值。初始化/修改前先预览并征得用户确认。
 
 ## 工具
 
-- `project_steward`：`inspect` / `check` / `plan` / `apply` / `recipe` / `record_scaffold` / `set_git_policy`
+- `project_steward`：`inspect` / `check` / `plan` / `apply` / `recipe` / `record_scaffold` / `set_git_policy` / `reconcile_git`
 - `project_plan`：`list` / `next` / `create` / `set_status` / `append_log`
 
 工具与技能只在插件设置页启用的项目里可用（默认全部关闭）。若不可用，提示用户在 **设置 → 插件 → project-steward** 中勾选项目，不要让用户手改 profile 配置。
@@ -34,6 +34,7 @@ user-invocable: true
 4. 得到用户确认后 `action: "apply", confirm: true`：
    - 只创建缺失文件，不覆盖已有 `README.md`/`AGENTS.md`/`index.md` 等；
    - 创建 `.agents/steward.json`，更新 `.gitignore` 的 Project Steward 受管区块（不整目录忽略 `.agents/`）；
+   - **变更 `.gitignore` 受管区块后**会检测当前项目 Git 状态，并在返回的 `gitReconcile` / 报告中列出待用户确认的索引操作（`untrack` = `git rm --cached` 保留本地文件；`track` = `git add`）。`apply` 本身不会执行这些操作；
    - 绝不提交、推送或执行脚手架。
 5. 关键目录：根 `AGENTS.md` + `README.md` 必填；每个 `keyDirs` 需要 `README.md`（面向人）、`AGENTS.md`（局部规则，无局部规则可继承上级）、`index.md`（入口/子目录导航，小目录内容少时可在 README 兼索引，但 `check` 要求文件存在）。`keyDirs` 缺省自动取根下直接子目录（排除隐藏/构建目录），可在 `.agents/steward.json` 精确配置。
 
@@ -55,7 +56,8 @@ user-invocable: true
   - `state`（`.agents/steward.json`）
 - 常规工程文件（`README.md`、`index.md`、`LICENSE`、`VERSION`、`.gitignore`、`.gitattributes`、`.editorconfig` 等）默认由项目正常跟踪；本插件不管理其忽略。
 - **已有追踪状态优先**：初始化时，若某类 agent 文件已被 Git 跟踪，默认策略推导为 `track`；不会因为插件初始化而把它们取消跟踪或加入忽略。
-- 修改某类：`project_steward { action: "set_git_policy", key, value: "local" | "track" }`，然后 `apply confirm=true` 同步 `.gitignore` 受管区块。`track` = 不写该类的忽略规则；`local` = 写忽略规则。`local` 但文件已被跟踪时不会自动 untrack（会报冲突/警告）；需要用户显式决定是否 `git rm --cached <path>`（保留本地文件）。
+- 修改某类：`project_steward { action: "set_git_policy", key, value: "local" | "track" }`，然后 `apply confirm=true` 同步 `.gitignore` 受管区块。`track` = 不写该类的忽略规则；`local` = 写忽略规则。`local` 但文件已被跟踪时不会自动 untrack（会报冲突/警告）。
+- **Git 索引处理必须由用户确认**：`apply` 后如果 `gitReconcile.actions` 非空，先向用户展示完整操作清单与影响（`untrack` 会从暂存索引移除但保留本地文件；`track` 会把未跟踪文件加入暂存区），然后询问用户是否处理（可用 `ask_user_question`）。只有用户明确同意后，才能调用 `project_steward { action: "reconcile_git", confirm: true, token: "<gitReconcile.token>" }`；用户拒绝、未回答或要求稍后处理时，不调用 `reconcile_git`，文件与索引保持原样。`token` 缺失/不匹配表示项目状态已变化，必须重新预览并再次确认。也可先用 `action: "reconcile_git"`（不带 confirm）获取最新清单和 token。`reconcile_git` 只执行清单中的 `git rm --cached` / `git add`，从不提交、推送或覆盖工作区文件。
 - 不整目录忽略 `.agents/`：忽略区块按类生成（`**/AGENTS.md` / `!/AGENTS.md` / `/AGENTS.md` / `/.agents/plans/` / `/.agents/skills/` / `.agents/steward.json` 视策略而定）。不要手工拆改受管区块，用插件同步。
 - 不在设置页伪造逐项 Git 开关：项目内配置在 `.agents/steward.json`；工具可以读/写它并同步 `.gitignore`。
 
@@ -79,7 +81,7 @@ user-invocable: true
 
 ## 安全与失败处理
 
-- 写操作前先预览；`apply` 必须 `confirm: true`。只创建缺失文件，绝不覆盖已有非受管内容；`.gitignore` 只替换受管区块（标记 `# >>> project-steward >>>` / `# <<< project-steward <<<`）。
+- 写操作前先预览；`apply` 必须 `confirm: true`。只创建缺失文件，绝不覆盖已有非受管内容；`.gitignore` 只替换受管区块（标记 `# >>> project-steward >>>` / `# <<< project-steward <<<`）。`reconcile_git` 执行时必须 `confirm: true` 且 `token` 与当前检测一致，并且调用前必须取得用户明确同意；未确认时不得执行 Git 索引写操作。
 - 路径必须留在项目根内；计划路径必须位于 `.agents/plans/` 内；`business`/`keyDirs` 拒绝绝对路径和 `..`。
 - 不运行官方脚手架；`record_scaffold` 的 `docs` 必须是 http(s) URL；不编造命令/版本。
 - 插件工具/注入失败只记 warning，不影响主会话；Git 命令失败时报告原因，不掩盖。

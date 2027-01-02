@@ -12,6 +12,7 @@
  * records and checks only. Only `git` is invoked, through `createGitRunner`.
  */
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync,
 } from 'node:fs'
@@ -257,6 +258,13 @@ export async function gitListTracked(root, runner) {
   const res = await runner(['-C', root, 'ls-files'])
   if (!res?.ok) return null
   return res.stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+}
+
+/** Untracked files Git would actually add (visible after the current ignore rules). */
+export async function gitListUntrackedVisible(root, runner) {
+  const res = await runner(['-C', root, 'ls-files', '--others', '--exclude-standard', '-z'])
+  if (!res?.ok) return null
+  return res.stdout.split('\0').filter(Boolean)
 }
 
 /** Derive defaults from existing tracked files: already tracked agent files stay tracked. */
@@ -520,6 +528,102 @@ export async function gitPolicyConflicts(root, manifest, runner) {
     }
   }
   return conflicts
+}
+
+/** Deterministic, non-secret confirmation token for a concrete Git index reconciliation plan. */
+export function gitReconcileToken(actions) {
+  const canonical = (Array.isArray(actions) ? actions : [])
+    .map((action) => ({
+      op: String(action?.op ?? ''),
+      class: String(action?.class ?? ''),
+      paths: [...new Set(Array.isArray(action?.paths) ? action.paths : [])].sort(),
+    }))
+    .filter((action) => action.paths.length > 0)
+    .sort((a, b) => a.class.localeCompare(b.class) || a.op.localeCompare(b.op))
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex').slice(0, 16)
+}
+
+/**
+ * Inspect the *current* Git state after a policy/.gitignore change and list index work
+ * that needs explicit user confirmation:
+ *  - local classes with tracked files -> untrack (`git rm --cached`, keep working tree);
+ *  - track classes with visible untracked files -> track (`git add`).
+ * This function is read-only; `executeGitReconcile` performs the confirmed operations.
+ */
+export async function detectGitReconcile(root, manifest, runner = createGitRunner()) {
+  const tracked = await gitListTracked(root, runner)
+  const untracked = await gitListUntrackedVisible(root, runner)
+  if (!tracked || !untracked) return { available: false, actions: [], token: null }
+  const policy = normalizeGitPolicy(manifest?.gitPolicy)
+  const trackedGroups = groupTracked(tracked)
+  const untrackedGroups = groupTracked(untracked)
+  const actions = []
+  for (const key of GIT_POLICY_KEYS) {
+    if (policy[key] === 'local' && trackedGroups[key].length > 0) {
+      actions.push({ op: 'untrack', class: key, paths: [...new Set(trackedGroups[key])].sort() })
+    }
+    if (policy[key] === 'track' && untrackedGroups[key].length > 0) {
+      actions.push({ op: 'track', class: key, paths: [...new Set(untrackedGroups[key])].sort() })
+    }
+  }
+  return { available: true, actions, token: actions.length ? gitReconcileToken(actions) : null }
+}
+
+export function formatGitReconcile(reconcile) {
+  if (reconcile?.available === false) {
+    return '当前项目不是 Git 仓库或 git 不可用，无法检测/处理 Git 索引。'
+  }
+  const actions = reconcile?.actions ?? []
+  if (!actions.length) return 'Git 跟踪状态与当前策略一致，无需处理 Git 索引。'
+  const lines = ['检测到当前项目的 Git 跟踪状态与策略存在以下待用户确认的处理（尚未执行）：']
+  for (const action of actions) {
+    const label = action.op === 'untrack'
+      ? '取消跟踪并保留本地文件（git rm --cached）'
+      : '纳入 Git（git add）'
+    lines.push(`- ${label}：${action.class} → ${action.paths.join('、')}`)
+  }
+  lines.push(`以上操作只修改 Git 索引，不提交、不推送。请先向用户展示并询问是否处理；仅在用户明确同意后调用 action="reconcile_git", confirm=true, token="${reconcile.token}"。用户拒绝或未确认时不要调用，文件与索引保持原样。`)
+  return lines.join('\n')
+}
+
+/**
+ * Execute a reconciliation plan only when the caller supplies the token of the
+ * *current* detection. A stale/missing token is refused before any Git write.
+ * The caller (tool layer) is responsible for requiring explicit confirmation.
+ */
+export async function executeGitReconcile(root, manifest, runner = createGitRunner(), options = {}) {
+  const current = await detectGitReconcile(root, manifest, runner)
+  if (!current.available) return { ok: true, available: false, executed: [], remaining: current }
+  if (current.actions.length === 0) return { ok: true, available: true, executed: [], remaining: current }
+  const token = typeof options.token === 'string' ? options.token.trim() : ''
+  if (!token || token !== current.token) {
+    return {
+      ok: false, available: true, executed: [], remaining: current,
+      error: 'reconcile_git 的 token 缺失或不匹配：项目 Git 状态可能已变化，或尚未向用户确认；请重新预览并取得用户明确同意。',
+    }
+  }
+  const executed = []
+  for (const action of current.actions) {
+    const args = action.op === 'untrack'
+      ? ['-C', root, 'rm', '--cached', '--', ...action.paths]
+      : ['-C', root, 'add', '--', ...action.paths]
+    const res = await runner(args)
+    const ok = Boolean(res?.ok)
+    const item = {
+      op: action.op, class: action.class, paths: action.paths, ok,
+      ...(ok ? {} : { error: String(res?.stderr || res?.stdout || 'git 命令失败').trim() }),
+    }
+    executed.push(item)
+    if (!ok) {
+      const remaining = await detectGitReconcile(root, manifest, runner)
+      return {
+        ok: false, available: remaining.available, executed, remaining,
+        error: `处理 ${action.class} 失败：${item.error}`,
+      }
+    }
+  }
+  const remaining = await detectGitReconcile(root, manifest, runner)
+  return { ok: true, available: remaining.available, executed, remaining }
 }
 
 // --------------------------------------------------------------------------- recipes & scaffolds

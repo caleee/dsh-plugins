@@ -108,8 +108,9 @@ Project Steward 是 DSH 市场型插件，吸收原 plan-persist 的持久化计
 
 | 参数 | 说明 |
 |---|---|
-| `action`（必填） | `inspect` / `check` / `plan` / `apply` / `recipe` / `record_scaffold` / `set_git_policy` |
-| `confirm` | 仅 `apply` 要求必须为 `true` |
+| `action`（必填） | `inspect` / `check` / `plan` / `apply` / `recipe` / `record_scaffold` / `set_git_policy` / `reconcile_git` |
+| `confirm` | `apply` 必须为 `true`；`reconcile_git` 省略或 `false` 为只读预览，`true` 为执行用户已确认的清单 |
+| `token` | `reconcile_git` 执行时必填，取自 `apply.gitReconcile.token` 或预览结果；不匹配当前项目状态时拒绝执行 |
 | `root` | 可选项目根（须在 cwd 的祖先/后代/自身内，且必须位于已启用项目内；否则报错） |
 | `stack` | `recipe` 的语言栈名（`node`/`python`/`go`/`rust`），省略返回全部 recipe |
 | `tool`、`command`、`docs`、`version`、`notes`、`targetRoot` | `record_scaffold` 用；`stack`/`tool`/`command`/`docs` 必填，`docs` 必须 http/https URL；`targetRoot` 默认 `.`，须为项目内相对路径 |
@@ -120,10 +121,14 @@ Project Steward 是 DSH 市场型插件，吸收原 plan-persist 的持久化计
 - `inspect`：`{ok:true, action:"inspect", report, inspect}`；report 含项目根、keyDirs、文档完整度、逐项 Git 状态、冲突、检出语言栈与缺失脚手架记录。
 - `check`：`{ok:report.ok, action:"check", report, issues, inspect}`；`ok=false` 表示存在 error 级问题；每 issue 有 `severity`/`code`/`path`/`message`。
 - `plan`：只读预览 `{ok:true, action:"plan", report, operations:[{rel, kind}], keyDirs, gitPolicy}`；不写盘。
-- `apply`：必须 `confirm:true`；`{ok:true, root, report, created, changed, gitPolicy, keyDirs}`。只创建缺失文件/更新机器状态，不覆盖用户文档。
+- `apply`：必须 `confirm:true`；`{ok:true, root, report, created, changed, gitPolicy, keyDirs, gitReconcile}`。只创建缺失文件/更新机器状态，不覆盖用户文档。写盘后调用 `detectGitReconcile` 检测当前 Git 状态；`gitReconcile` 为 `{available, actions, token}`（`actions` 元素 `{op:"track"|"untrack", class, paths}`；`op:"untrack"` 对应当前 `local` 类里已 tracked 的文件，`op:"track"` 对应当前 `track` 类里可见未跟踪的文件）。有待处理项时报告追加 `formatGitReconcile` 的确认提示；**`apply` 不执行任何索引写操作**。
 - `recipe`：不解析项目根；按 `stack` 返回内置官方脚手架指引或全部 recipe（4 个）。
 - `record_scaffold`：校验记录 → 写入/替换 `scaffolds`（同 `stack + root` 为唯一）→ 返回 `{ok:true, report, record, scaffolds}`；记录不是来源证明。
-- `set_git_policy`：`withGitPolicy` 写 manifest → 返回 `{ok:true, gitPolicy, report}`；**不**自动更新 `.gitignore`（需再 `apply`），**不**自动 untrack/ignore 已文件。
+- `set_git_policy`：`withGitPolicy` 写 manifest → 返回 `{ok:true, gitPolicy, report}`；**不**自动更新 `.gitignore`（需再 `apply`），**不**自动 untrack/ignore 已文件。后续 `apply` 会检测并返回 `gitReconcile`，但仍需用户确认。
+- `reconcile_git`：对当前 Git 状态做检测，并**仅在用户明确确认后**执行索引操作：
+  - 不带 `confirm:true`（或 `confirm:false`）：只读预览，返回 `{ok:true, action:"reconcile_git", available:true, preview:true, executed:[], actions, token, gitReconcile, report}`；非 Git 项目返回 `available:false`。
+  - `confirm:true`：`token` 缺失/不匹配 → `{ok:false, error, executed:[], remaining, report}`，不改索引；无待处理项 → `ok:true` 且无操作。token 匹配时逐类执行 `git -C <root> rm --cached -- <paths>`（`untrack`，保留工作区文件）或 `git -C <root> add -- <paths>`（`track`），返回 `{ok:true, executed:[{op,class,paths,ok}], remaining, report}`。
+  - 执行前入口会重新检测当前状态；清单过期由 token 校验拦截。`reconcile_git` 不执行 `commit`、`push`，也不修改文件内容，只改暂存索引（`git rm --cached` 会让文件变成未跟踪/未暂存）。
 - 任一异常捕获为 `{ok:false, error}`，不把异常抛回工具调用链。
 
 ### check / inspect 问题代码
@@ -167,9 +172,9 @@ manifest 不存在（或首次读取）时，`effectiveManifest` 用只读 `git 
 
 ### 冲突处理
 
-- 策略 `local` 但文件已 tracked：`check` 报 `TRACKED_WHILE_LOCAL`；插件**不自动** `git rm --cached`。用户需显式取消跟踪（保留本地文件）：`git rm --cached <path>`。
-- 策略 `track` 但被忽略：`check` 报 `IGNORED_WHILE_TRACK`；通过 `set_git_policy`/`apply` 移除忽略规则后，再由用户 `git add`。
-- `apply` 只同步受管区块；**不执行任何 git 写操作**（不 add/commit/rm/push）。
+- 策略 `local` 但文件已 tracked：`check` 报 `TRACKED_WHILE_LOCAL`；`apply` 在 `gitReconcile` 中列出 `untrack` 操作并等待用户确认，**不静默执行**。用户明确同意后，agent 调 `reconcile_git` 执行 `git rm --cached <path>`（保留本地文件）。
+- 策略 `track` 但被忽略：`check` 报 `IGNORED_WHILE_TRACK`；`apply` 同步 `.gitignore` 移除忽略规则后，该类未跟踪且可见的文件会进入 `gitReconcile` 的 `track` 清单；同类但已 tracked 的文件不产生 `track` 操作；其他忽略来源仍由 `check` 提示。
+- `apply` 只同步受管区块，并检测、返回待确认清单；**不执行任何 git 写操作**（不 add/rm --cached/commit/push）。真正的索引写操作只在 `reconcile_git` 的 `confirm:true` 且 token 匹配时发生，且必须先由 agent 向用户展示操作清单并取得明确同意；用户拒绝/未回答/稍后处理时不调用。`token` 变化说明项目状态在确认前已变化，必须重新预览、重新确认。
 - 常规 `README.md`、目录 `index.md`、`.gitignore` 等不在 agent-only 5 类中，不受忽略策略影响。
 - 设置页只启用项目，不提供逐项 Git 开关（避免 UI 与 manifest 两个真源）；Git 策略在 manifest 配置，然后 `apply`。
 - 设置页对被父目录条目覆盖的工作区行显示父条目并禁用 checkbox（避免取消子项误删父配置）；取消勾选与移除按钮只删除精确条目，不会删除祖先条目。
@@ -241,7 +246,8 @@ DSH 的 agent-instructions 机制原生按项目根到当前工作目录加载 `
 ## 安全、原子性与限制
 
 - 所有路径操作解析后必须位于项目根内（工具参数 `root` 允许 cwd 祖先/自身/子目录内，且必须位于已启用项目内）；不越过 symlink 写外部文件（模板仅写固定相对路径；keyDirs 明确拒绝 `..` 或绝对/逃逸路径）。
-- `apply` 必须 `confirm:true`，只创建缺失文件；`.gitignore` 仅替换受管标记之间内容，标记缺失时追加；manifest 为插件自有机器状态可覆盖。
+- `apply` 必须 `confirm:true`，只创建缺失文件；`.gitignore` 仅替换受管标记之间内容，标记缺失时追加；manifest 为插件自有机器状态可覆盖；`apply` 只检测并返回 `gitReconcile`，不执行 `git add` / `git rm --cached`。
+- `reconcile_git` 执行必须先取得用户明确同意，并校验 `confirm:true` 与最新 `token`；只执行当前 `actions` 清单中的索引操作，不提交、不推送。
 - `apply` 返回的 `created`/`changed` 列出实际变化；除 `.agents/steward.json` 每次都会重写并列入 `changed` 外，重复 `apply` 不产生其他文件变化（幂等；已有文档不覆盖，受管 `.gitignore` 区块内容稳定）。
 - 所有外部 `git` 调用来自 `createGitRunner`（包装 `execFile`，可注入测试替身），有超时和错误捕获，永不把 runner 异常抛出；`git` 缺失时 `git` 状态字段保守为 false/null（不崩溃）。
 - 插件不自动 commit/push；`push/tag/Release` 由用户决定。设置页只写 `enabledProjects`，不改 profile 文件内容，不要求手工编辑 profile。

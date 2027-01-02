@@ -10,10 +10,10 @@
 ### Added
 
 - 新增市场型插件 `@caleee/dsh-project-steward`（开发版 0.0.0，尚未发布）：仅面向 DSH 的工程文件系统管家，管理非代码治理文件——根与关键目录的 `AGENTS.md` / `README.md` / `index.md`、`.agents/steward.json`、`.agents/plans/`（索引、编号计划、状态、归档、执行记录与续作上下文注入）、`.agents/skills/.gitkeep`、`.gitignore` Project Steward 受管区块、`.gitattributes`、`.editorconfig`，以及可选 `VERSION`；不覆盖已有用户文档，不执行外部脚手架或任何 git 写操作。
-- 两个 DSH 工具：`project_steward`（`inspect` / `check` / `plan` / `apply` / `recipe` / `record_scaffold` / `set_git_policy`）与 `project_plan`（`list` / `next` / `create` / `set_status` / `append_log`）；内置 bundled skill `project-steward`；按项目启用（`enabledProjects`，volatile，默认空），设置页可勾选工作区或添加目录、逐条移除；工具按 agent 的工作目录实时门控并在 `loader/volatile-update` / `workspace-root/change` 时重新同步。
-- 按项目可定制的 Git 纳入策略：5 类 agent 文件（根/嵌套 `AGENTS.md`、plans、skills、state）各选 `local`/`track`，默认全 `local`，已有 tracked 状态优先推导；通过 `.gitignore` 受管区块生成规则（不整目录忽略 `.agents/`），`check` 报告 `TRACKED_WHILE_LOCAL` / `IGNORED_WHILE_TRACK` / `GITIGNORE_POLICY` 等冲突，不自动 untrack、不自动提交/推送。
+- 两个 DSH 工具：`project_steward`（`inspect` / `check` / `plan` / `apply` / `recipe` / `record_scaffold` / `set_git_policy` / `reconcile_git`）与 `project_plan`（`list` / `next` / `create` / `set_status` / `append_log`）；内置 bundled skill `project-steward`；按项目启用（`enabledProjects`，volatile，默认空），设置页可勾选工作区或添加目录、逐条移除；工具按 agent 的工作目录实时门控并在 `loader/volatile-update` / `workspace-root/change` 时重新同步。
+- 按项目可定制的 Git 纳入策略：5 类 agent 文件（根/嵌套 `AGENTS.md`、plans、skills、state）各选 `local`/`track`，默认全 `local`，已有 tracked 状态优先推导；通过 `.gitignore` 受管区块生成规则（不整目录忽略 `.agents/`），`check` 报告 `TRACKED_WHILE_LOCAL` / `IGNORED_WHILE_TRACK` / `GITIGNORE_POLICY` 等冲突。`apply` 检测当前 Git 跟踪状态并返回 `gitReconcile`（`actions` + `token`），不静默处理索引；用户明确确认后由 `reconcile_git` 执行 `git rm --cached`（保留本地文件）或 `git add`，不自动提交/推送。`gitReconcile` 的 token 由当前 action 清单计算，状态变化后旧 token 会被拒绝。
 - 官方脚手架 recipe（`node` / `python` / `go` / `rust`）只提供指引、探测与记录；`record_scaffold` 校验并记录 `stack`/`tool`/`command`/`docs` 等，`check` 对缺失记录告警。
-- 嵌套 `AGENTS.md` 由 DSH 原生 agent-instructions 机制按根→cwd 加载并刷新，本插件只做模板生成与存在性校验，不重复注入；文档、`docs/DETAIL.md`、locale（en/zh）、icon、LICENSE 与 lib/plugin 测试（20 项）同步。
+- 嵌套 `AGENTS.md` 由 DSH 原生 agent-instructions 机制按根→cwd 加载并刷新，本插件只做模板生成与存在性校验，不重复注入；文档、`docs/DETAIL.md`、locale（en/zh）、icon、LICENSE 与 lib/plugin 测试（22 项）同步。
 
 ### Fixed
 

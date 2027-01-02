@@ -20,9 +20,10 @@ import { defineTool } from '@deepseek-ai/dsh-tools'
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import {
   appendPlanLog, applyStewardPlan, buildApplyPlan, buildResumeContext, checkProject, createGitRunner,
-  createPlan, effectiveManifest, formatApplyPlan, formatCheck, formatInspect, getRecipe, inspectProject,
-  isPathWithin, isProjectEnabled, latestActivePlan, listPlans, listRecipes, normalizeEnabledProjects,
-  recordScaffold, resolveProjectRoot, saveManifest, updatePlanStatus, validateScaffoldRecord, withGitPolicy,
+  createPlan, detectGitReconcile, effectiveManifest, executeGitReconcile, formatApplyPlan, formatCheck,
+  formatGitReconcile, formatInspect, getRecipe, inspectProject, isPathWithin, isProjectEnabled,
+  latestActivePlan, listPlans, listRecipes, normalizeEnabledProjects, recordScaffold, resolveProjectRoot,
+  saveManifest, updatePlanStatus, validateScaffoldRecord, withGitPolicy,
 } from './lib.js'
 
 export const name = 'dsh-project-steward'
@@ -41,7 +42,7 @@ export const SKILL_DESCRIPTION = 'DSH 专属工程文件系统管家：治理非
 export const SKILL_RANK = 0
 
 const TOOL_NAMES = ['project_steward', 'project_plan']
-const STEWARD_ACTIONS = ['inspect', 'check', 'plan', 'apply', 'recipe', 'record_scaffold', 'set_git_policy']
+const STEWARD_ACTIONS = ['inspect', 'check', 'plan', 'apply', 'recipe', 'record_scaffold', 'set_git_policy', 'reconcile_git']
 const PLAN_ACTIONS = ['list', 'next', 'create', 'set_status', 'append_log']
 
 function localWarn(ctx, message) {
@@ -129,10 +130,11 @@ function formatScaffoldResult(record) {
 function makeProjectStewardTool(ctx, getConfig, runner) {
   return defineTool({
     name: 'project_steward',
-    description: '工程文件系统管家（Project Steward）：inspect=盘点项目治理文件/关键目录/Git 状态/语言栈；check=检查缺失文档、缺失官方脚手架记录与 Git 策略冲突；plan=预览将要创建/更新的文件（只读）；apply=真正应用（必须 confirm=true，只创建缺失文件，不覆盖已有内容，更新 .agents/steward.json 与 .gitignore 受管区块）；recipe=查看官方脚手架/官方文档指引（不执行）；record_scaffold=记录本次按官方指引完成的脚手架；set_git_policy=修改项目内某类 agent 文件的 Git 纳入策略（之后需 apply 同步 .gitignore）。只管非代码治理层，不生成 LICENSE 法律文本，不执行脚手架、不自动提交/推送。',
+    description: '工程文件系统管家（Project Steward）：inspect=盘点项目治理文件/关键目录/Git 状态/语言栈；check=检查缺失文档、缺失官方脚手架记录与 Git 策略冲突；plan=预览将要创建/更新的文件（只读）；apply=真正应用（必须 confirm=true，只创建缺失文件，不覆盖已有内容，更新 .agents/steward.json 与 .gitignore 受管区块）；recipe=查看官方脚手架/官方文档指引（不执行）；record_scaffold=记录本次按官方指引完成的脚手架；set_git_policy=修改项目内某类 agent 文件的 Git 纳入策略（之后需 apply 同步 .gitignore）；reconcile_git=检测当前 tracked/untracked 情况并预览待处理的 Git 索引操作，执行必须 confirm=true 且带预览返回的 token，且必须先得到用户明确同意（只执行 git rm --cached / git add，不提交、不推送）。apply 变更 .gitignore 后会把待确认操作放在 gitReconcile 中返回，不会自动处理。只管非代码治理层，不生成 LICENSE 法律文本，不执行脚手架。',
     parameters: {
-      action: { type: 'string', required: true, description: 'inspect | check | plan | apply | recipe | record_scaffold | set_git_policy' },
-      confirm: { type: 'boolean', description: 'apply 真正写入时必须为 true；缺省/其它 action 只读或仅写 manifest' },
+      action: { type: 'string', required: true, description: 'inspect | check | plan | apply | recipe | record_scaffold | set_git_policy | reconcile_git' },
+      confirm: { type: 'boolean', description: 'apply / reconcile_git 真正写入时必须为 true；reconcile_git 执行前必须先向用户展示检测出的操作清单并取得明确同意' },
+      token: { type: 'string', description: 'reconcile_git 执行时必填：上一次预览/apply 返回的 gitReconcile.token；缺失或与当前检测不一致会被拒绝' },
       root: { type: 'string', description: '项目根（缺省按 cwd 向上找 git root / 已启用项目目录）；一般不需要传' },
       stack: { type: 'string', description: 'recipe 查询的语言栈（node/python/go/rust）；缺省列出全部；record_scaffold 时必填' },
       tool: { type: 'string', description: 'record_scaffold：实际使用的官方脚手架/工具名' },
@@ -189,10 +191,16 @@ function makeProjectStewardTool(ctx, getConfig, runner) {
             return json({ ok: false, error: 'apply 需要显式 confirm=true；可先用 action="plan" 预览。' })
           }
           const result = applyStewardPlan(root, manifest, { version: args?.version })
+          const gitReconcile = await detectGitReconcile(root, result.manifest, runner)
+          const baseReport = `已应用 Project Steward：新建 ${result.created.length} 项，更新 ${result.changed.length} 项。\n新建：${result.created.length ? result.created.join('、') : '（无）'}\n更新：${result.changed.length ? result.changed.join('、') : '（无）'}`
+          const report = gitReconcile.actions.length
+            ? `${baseReport}\n\n${formatGitReconcile(gitReconcile)}`
+            : baseReport
           return json({
             ok: true, action, root,
-            report: `已应用 Project Steward：新建 ${result.created.length} 项，更新 ${result.changed.length} 项。\n新建：${result.created.length ? result.created.join('、') : '（无）'}\n更新：${result.changed.length ? result.changed.join('、') : '（无）'}`,
-            created: result.created, changed: result.changed, gitPolicy: result.manifest.gitPolicy, keyDirs: result.manifest.keyDirs,
+            report,
+            created: result.created, changed: result.changed, gitPolicy: result.manifest.gitPolicy,
+            keyDirs: result.manifest.keyDirs, gitReconcile,
           })
         }
         if (action === 'record_scaffold') {
@@ -220,7 +228,46 @@ function makeProjectStewardTool(ctx, getConfig, runner) {
           saveManifest(root, next)
           return json({
             ok: true, action, gitPolicy: next.gitPolicy,
-            report: `已更新 gitPolicy.${key}=${value}（写入 .agents/steward.json）。执行 action="apply" confirm=true 可同步 .gitignore 受管区块；关闭纳入不会自动 git rm --cached。`,
+            report: `已更新 gitPolicy.${key}=${value}（写入 .agents/steward.json）。执行 action="apply" confirm=true 可同步 .gitignore 受管区块；apply 后会检测当前 Git 跟踪状态，若需要 git add / git rm --cached 调整索引，会在 gitReconcile 中列出并等待用户确认，不会自动执行。`,
+          })
+        }
+        if (action === 'reconcile_git') {
+          const current = await detectGitReconcile(root, manifest, runner)
+          if (!current.available) {
+            return json({
+              ok: true, action, available: false, preview: args?.confirm !== true,
+              executed: [], actions: [], token: null, gitReconcile: current, report: formatGitReconcile(current),
+            })
+          }
+          if (args?.confirm !== true) {
+            return json({
+              ok: true, action, available: true, preview: true,
+              executed: [], actions: current.actions, token: current.token, gitReconcile: current,
+              report: formatGitReconcile(current),
+            })
+          }
+          if (current.actions.length === 0) {
+            return json({
+              ok: true, action, available: true, executed: [], actions: [], token: null,
+              gitReconcile: current, report: formatGitReconcile(current),
+            })
+          }
+          const token = typeof args?.token === 'string' ? args.token.trim() : ''
+          const result = await executeGitReconcile(root, manifest, runner, { token })
+          const remaining = result.remaining ?? current
+          if (!result.ok) {
+            return json({
+              ok: false, action, error: result.error, executed: result.executed ?? [],
+              actions: remaining.actions ?? [], token: remaining.token ?? null,
+              gitReconcile: remaining, report: formatGitReconcile(remaining),
+            })
+          }
+          const summary = `已按用户确认执行 ${result.executed.length} 组 Git 索引处理：${result.executed.map((item) => `${item.op === 'untrack' ? '取消跟踪' : '纳入 Git'} ${item.class}（${item.paths.join('、')}）`).join('；')}。未提交、未推送。`
+          const remainingReport = remaining.actions?.length ? `\n\n${formatGitReconcile(remaining)}` : ''
+          return json({
+            ok: true, action, available: remaining.available !== false,
+            executed: result.executed ?? [], actions: remaining.actions ?? [], token: remaining.token ?? null,
+            gitReconcile: remaining, report: `${summary}${remainingReport}`,
           })
         }
         return json({ ok: false, error: `未处理的 action '${action}'` })
