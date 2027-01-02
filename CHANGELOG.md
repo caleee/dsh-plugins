@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-sync@0.1.0] - 2027-01-02
+
+### Added
+
+- 新增 `@caleee/dsh-sync` 市场型插件：通过私有 Git 仓库、通用 SSH 文件通道、局域网 P2P（自动发现或手动配对）与本地导出/导入，在 Windows / macOS / Linux 之间同步 DSH 配置。
+- 同步 `settings.yaml`、`AGENTS.md`、`skills/**` 与所选 profile 的 `package.json` / `cordis.patch.yml` / `pnpm-workspace.yaml`；不包含会话、附件、`.env`、凭据原文件、`node_modules` 与设备绑定登录态。
+- 支持可选白名单凭据与整包口令加密；提供文件级三方合并、冲突保留双方、备份与恢复、设置页、局域网配对及待应用凭据管理。
+
+### Fixed
+
+- 加固导入导出：校验跨平台可移植路径、符号链接、大小写与 Unicode 冲突，限制包大小并防范压缩炸弹；导入失败不留下半成品。
+- 修正凭据待应用顺序、文件↔目录切换、未纳管目录保护与重复导入冲突处理。
+- 改进 Git / SSH / LAN 通道的失败恢复、LAN 端口重试、配对凭据吊销后的状态刷新与管道错误处理。
+
 ## [@caleee/dsh-rtk@0.1.4] - 2027-01-02
 
 ### Changed
