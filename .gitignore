@@ -161,3 +161,6 @@ vite.config.ts.timestamp-*
 .claude/plans
 .openidea/
 .claude/
+
+# Local DSH MCP config (machine-specific)
+.dsh/mcp.json
