@@ -90,8 +90,15 @@ test('ssh file transport composes ssh argv and reads/writes the remote bundle', 
       calls.push({ cmd, args, opts })
       const script = args[args.length - 1]
       if (script.includes('dsh-sync-ok')) return { code: 0, stdout: 'dsh-sync-ok', stderr: '' }
-      if (script.startsWith('if [ -f ') && opts.buffer) return { code: 0, stdout: state.bundle ?? Buffer.alloc(0), stderr: '' }
-      if (script.startsWith('if [ -f ')) return { code: 0, stdout: state.rev ?? '', stderr: '' }
+      if (script.includes("printf 'B %s")) {
+        if (!state.bundle) return { code: 0, stdout: Buffer.alloc(0), stderr: '' }
+        const rev = Buffer.from(state.rev ?? '')
+        const framed = Buffer.concat([
+          Buffer.from(`B ${state.bundle.length}\n`), state.bundle,
+          Buffer.from(`R ${rev.length}\n`), rev,
+        ])
+        return { code: 0, stdout: framed, stderr: '' }
+      }
       if (script.includes('trap ')) {
         if (state.busy) return { code: 75, stdout: '', stderr: '' }
         if (state.conflict) return { code: 73, stdout: '', stderr: '' }
@@ -171,7 +178,7 @@ test('git over SSH uses BatchMode=yes and StrictHostKeyChecking=yes', async () =
   const sshEnv = calls[0].opts.env.GIT_SSH_COMMAND
   assert.match(sshEnv, /BatchMode=yes/)
   assert.match(sshEnv, /StrictHostKeyChecking=yes/)
-  assert.match(sshEnv, /-i "/)
+  assert.match(sshEnv, /-i '/)
   const noKey = createGitTransport({
     runner, namespace: 'w-ssh-git', remoteUrl: 'git@github.com:example/private.git', auth: 'ssh',
   })
@@ -265,7 +272,7 @@ test('LAN code expires after 10 minutes and locks after 5 failed attempts', asyn
   const server = createLanTransport({
     namespace: 'w-lan-lock', deviceId: 'dev-lock', stateDir,
     httpPort: 0, discoveryPort: 0, broadcastAddr: '127.0.0.1', announceMs: 600000,
-    getCode: () => current,
+    getCode: () => current, codeLockMs: 150,
   })
   const bound = await server.start()
   t.after(async () => { await server.stop(); rmSync(stateDir, { recursive: true, force: true }) })
@@ -305,6 +312,9 @@ test('LAN code expires after 10 minutes and locks after 5 failed attempts', asyn
   assert.equal(locked.data.error.code, 'pairing-locked')
 
   current = { code: 'JKLM-NPQR', issuedAt: Date.now() }
+  const stillLocked = await hello()
+  assert.equal(stillLocked.res.status, 429)
+  await new Promise((resolve) => setTimeout(resolve, 220))
   const fresh = await hello()
   assert.equal(fresh.res.status, 200)
 })

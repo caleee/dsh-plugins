@@ -15,6 +15,16 @@ export const FORMAT = 'dsh-sync/1'
 export const MAX_FILES = 1000
 export const MAX_FILE_BYTES = 8 * 1024 * 1024
 export const MAX_TOTAL_BYTES = 64 * 1024 * 1024
+// Worst case bundle JSON: payload files are base64 (4/3 of raw bytes) and an
+// encrypted config base64-encodes that inner JSON once more (16/9 of raw).
+// decodeBundle refuses anything larger after gunzip so a small compressed bomb
+// cannot expand without bound, and refuses oversized compressed input up front.
+export const MAX_BUNDLE_JSON_BYTES = Math.ceil(MAX_TOTAL_BYTES * 16 / 9) + 8 * 1024 * 1024
+export const MAX_BUNDLE_BYTES = MAX_BUNDLE_JSON_BYTES + 2 * 1024 * 1024
+export const MAX_CREDENTIALS_BYTES = 1 * 1024 * 1024
+// Upper bound for file mtimes accepted from bundles (2100-01-01T00:00:00Z);
+// anything outside is treated as "no mtime" so utimesSync cannot throw.
+export const MAX_MTIME_MS = 4102444800000
 
 export const TOP_FILES = ['settings.yaml', 'AGENTS.md']
 export const PROFILE_FILES = ['package.json', 'cordis.patch.yml', 'pnpm-workspace.yaml']
@@ -24,6 +34,9 @@ export const SKIP_DIRS = new Set([
   '.plugin-manager', 'dsh-sync',
 ])
 export const SKIP_FILES = new Set(['.credentials.yaml', '.env', 'pnpm-lock.yaml'])
+// Inside skills/ only dependency-control/VCS directories are noise; names like
+// cache/logs/storages are meaningful skill assets and must not be dropped.
+const SKILL_SKIP_DIRS = new Set(['.git', 'node_modules'])
 
 export class SyncError extends Error {
   constructor(code, message) {
@@ -35,6 +48,19 @@ export class SyncError extends Error {
 
 // ------------------------------------------------------------------ paths
 
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i
+const MAX_SEGMENT_LENGTH = 255
+
+function portableSegmentProblem(part) {
+  if (part === '' || part === '.' || part === '..') return '路径包含空段或穿越段'
+  if (part === '__proto__') return '路径包含保留段'
+  if (part.length > MAX_SEGMENT_LENGTH) return '路径段超过 255 字符'
+  if (/[\u0000-\u001f<>:"|?*]/.test(part)) return '路径包含跨平台不支持的字符'
+  if (/[. ]$/.test(part)) return '路径段不能以点或空格结尾'
+  if (WINDOWS_RESERVED.test(part.split('.')[0])) return '路径段是 Windows 保留名'
+  return null
+}
+
 export function assertSafeRelPath(rel) {
   if (typeof rel !== 'string' || rel.length === 0 || rel.includes('\0')) {
     throw new SyncError('unsafe-path', `非法路径：${String(rel)}`)
@@ -43,8 +69,9 @@ export function assertSafeRelPath(rel) {
     throw new SyncError('unsafe-path', `仅接受相对 POSIX 路径：${rel}`)
   }
   const parts = rel.split('/')
-  if (parts.some((part) => part === '' || part === '.' || part === '..')) {
-    throw new SyncError('unsafe-path', `路径包含空段或穿越段：${rel}`)
+  for (const part of parts) {
+    const problem = portableSegmentProblem(part)
+    if (problem) throw new SyncError('unsafe-path', `${problem}：${rel}`)
   }
   return rel
 }
@@ -55,7 +82,7 @@ export function normalizeProfiles(profiles) {
   for (const raw of list) {
     const value = String(raw ?? '').trim()
     if (!value) continue
-    if (!/^[A-Za-z0-9._-]+$/.test(value) || value === '.' || value === '..') {
+    if (!/^[A-Za-z0-9._-]+$/.test(value) || portableSegmentProblem(value)) {
       throw new SyncError('invalid-profile', `非法 profile 名：${value}`)
     }
     if (!out.includes(value)) out.push(value)
@@ -63,11 +90,49 @@ export function normalizeProfiles(profiles) {
   return out.sort()
 }
 
+/**
+ * Validate a set of file paths for cross-platform materialization: every path
+ * must be portable on its own, no two files/directories may differ only by
+ * case or Unicode normalization, and no file may also be a directory prefix.
+ * Throws SyncError('path-collision') before anything is written to disk.
+ */
+export function assertPortableTree(paths) {
+  const list = [...paths]
+  const files = new Map()
+  const dirs = new Map()
+  for (const rel of list) {
+    assertSafeRelPath(rel)
+    const key = rel.normalize('NFC').toLowerCase()
+    const prev = files.get(key)
+    if (prev !== undefined && prev !== rel) {
+      throw new SyncError('path-collision', `路径仅大小写或 Unicode 归一化不同，无法在大小写不敏感系统上共存：${prev} ↔ ${rel}`)
+    }
+    files.set(key, rel)
+  }
+  for (const rel of list) {
+    const parts = rel.split('/')
+    for (let i = 1; i < parts.length; i += 1) {
+      const dirRel = parts.slice(0, i).join('/')
+      const dirKey = dirRel.normalize('NFC').toLowerCase()
+      const prevDir = dirs.get(dirKey)
+      if (prevDir !== undefined && prevDir !== dirRel) {
+        throw new SyncError('path-collision', `目录仅大小写或 Unicode 归一化不同，无法在大小写不敏感系统上共存：${prevDir} ↔ ${dirRel}`)
+      }
+      dirs.set(dirKey, dirRel)
+      if (files.has(dirKey)) {
+        throw new SyncError('path-collision', `路径同时作为文件与目录使用，无法落盘：${files.get(dirKey)} ↔ ${rel}`)
+      }
+    }
+  }
+  return list
+}
+
 export function isExcludedRel(rel) {
   assertSafeRelPath(rel)
   const parts = rel.split('/')
-  if (parts.some((part) => SKIP_DIRS.has(part))) return true
   if (SKIP_FILES.has(parts[parts.length - 1])) return true
+  if (parts[0] === 'skills') return parts.slice(1, -1).some((part) => SKILL_SKIP_DIRS.has(part))
+  if (SKIP_DIRS.has(parts[0])) return true
   return false
 }
 
@@ -100,18 +165,36 @@ export function assertAllowedRel(rel, profiles) {
 export function scanSelection(homeDir, profiles) {
   const profileList = normalizeProfiles(profiles)
   const found = new Set()
-  const isFile = (abs) => {
+  const isRealFile = (rel) => {
     try {
-      const st = lstatSync(abs)
-      return st.isFile() && !st.isSymbolicLink()
+      const parts = rel.split('/')
+      let current = homeDir
+      for (let i = 0; i < parts.length; i += 1) {
+        current = join(current, parts[i])
+        const st = lstatSync(current)
+        if (st.isSymbolicLink()) return false
+        if (i < parts.length - 1) {
+          if (!st.isDirectory()) return false
+        } else {
+          return st.isFile()
+        }
+      }
+      return false
     } catch {
       return false
     }
   }
   const walk = (relDir) => {
+    const dirAbs = join(homeDir, relDir)
+    try {
+      const st = lstatSync(dirAbs)
+      if (st.isSymbolicLink() || !st.isDirectory()) return
+    } catch {
+      return
+    }
     let entries
     try {
-      entries = readdirSync(join(homeDir, relDir), { withFileTypes: true })
+      entries = readdirSync(dirAbs, { withFileTypes: true })
     } catch {
       return
     }
@@ -119,7 +202,7 @@ export function scanSelection(homeDir, profiles) {
       if (entry.isSymbolicLink()) continue
       const rel = `${relDir}/${entry.name}`
       if (entry.isDirectory()) {
-        if (SKIP_DIRS.has(entry.name)) continue
+        if (SKILL_SKIP_DIRS.has(entry.name)) continue
         walk(rel)
       } else if (entry.isFile() && !isExcludedRel(rel)) {
         found.add(rel)
@@ -127,13 +210,13 @@ export function scanSelection(homeDir, profiles) {
     }
   }
   for (const file of TOP_FILES) {
-    if (isFile(join(homeDir, file))) found.add(file)
+    if (isRealFile(file)) found.add(file)
   }
   walk('skills')
   for (const profile of profileList) {
     for (const file of PROFILE_FILES) {
       const rel = `profiles/${profile}/${file}`
-      if (isFile(join(homeDir, rel))) found.add(rel)
+      if (isRealFile(rel)) found.add(rel)
     }
   }
   return [...found].sort()
@@ -154,10 +237,15 @@ export function toBuffer(entry) {
   return Buffer.from(String(entry))
 }
 
+export function safeMtime(value) {
+  const n = Number(value)
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_MTIME_MS) return 0
+  return Math.trunc(n)
+}
+
 export function mtimeOf(entry) {
   if (entry && typeof entry === 'object' && entry.mtime != null) {
-    const n = Number(entry.mtime)
-    if (Number.isFinite(n)) return Math.trunc(n)
+    return safeMtime(entry.mtime)
   }
   return 0
 }
@@ -261,7 +349,7 @@ export function sanitizeCredentials(input) {
   const skipped = { refs: [], records: [] }
   for (const [ref, value] of Object.entries(refsIn)) {
     if (isDeniedRef(ref)) skipped.refs.push(ref)
-    else if (value !== undefined && value !== null) refs[ref] = value
+    else if (value !== undefined && value !== null && value !== '') refs[ref] = value
   }
   for (const item of recordsIn) {
     const key = item && typeof item === 'object' ? item.key : null
@@ -368,10 +456,17 @@ export function encodeBundle(bundle) {
 }
 
 export function decodeBundle(input) {
+  const compressed = Buffer.isBuffer(input) ? input : Buffer.from(input)
+  if (compressed.length > MAX_BUNDLE_BYTES) {
+    throw new SyncError('bundle-too-large', `同步包压缩后超过 ${MAX_BUNDLE_BYTES} 字节上限`)
+  }
   let raw
   try {
-    raw = gunzipSync(Buffer.isBuffer(input) ? input : Buffer.from(input))
-  } catch {
+    raw = gunzipSync(compressed, { maxOutputLength: MAX_BUNDLE_JSON_BYTES })
+  } catch (error) {
+    if (error && error.code === 'ERR_BUFFER_TOO_LARGE') {
+      throw new SyncError('bundle-too-large', `同步包解压后超过 ${MAX_BUNDLE_JSON_BYTES} 字节上限`)
+    }
     throw new SyncError('invalid-bundle', '不是合法的 dsh-sync 压缩包')
   }
   let parsed
@@ -390,9 +485,14 @@ export function buildBundle({
   passphrase = null, encryptConfig = false,
 }) {
   assertNamespace(namespace)
+  assertPortableTree(Object.keys(files || {}))
   const sanitized = credentials ? sanitizeCredentials(credentials) : null
   const creds = hasCredentials(sanitized) ? { refs: sanitized.refs, records: sanitized.records } : null
   const credSha = creds ? credentialsDigest(creds) : ''
+  const credsJson = creds ? JSON.stringify(creds) : null
+  if (credsJson && Buffer.byteLength(credsJson, 'utf8') > MAX_CREDENTIALS_BYTES) {
+    throw new SyncError('credentials-too-large', `凭据数据超过 ${MAX_CREDENTIALS_BYTES} 字节上限`)
+  }
   if (creds && (typeof passphrase !== 'string' || passphrase.length === 0)) {
     throw new SyncError('passphrase-required', '导出凭据需要先解锁同步口令')
   }
@@ -416,7 +516,7 @@ export function buildBundle({
     }
   } else {
     bundle = { manifest, encrypted: false, files: filePayload }
-    if (creds) bundle.credentials = encryptBuffer(Buffer.from(JSON.stringify(creds), 'utf8'), passphrase, aadFor(namespace, manifest.rev, 'credentials'))
+    if (creds) bundle.credentials = encryptBuffer(Buffer.from(credsJson, 'utf8'), passphrase, aadFor(namespace, manifest.rev, 'credentials'))
   }
   return encodeBundle(bundle)
 }
@@ -430,8 +530,11 @@ export function parseBundle(input, passphrase = null, { namespace = null } = {})
   if (namespace && manifest.namespace !== namespace) {
     throw new SyncError('namespace-mismatch', `同步包分区 ${manifest.namespace} 与当前分区 ${namespace} 不一致`)
   }
-  if (!manifest.files || typeof manifest.files !== 'object') throw new SyncError('invalid-manifest', '清单缺少 files')
+  if (!manifest.files || typeof manifest.files !== 'object' || Array.isArray(manifest.files)) {
+    throw new SyncError('invalid-manifest', '清单缺少 files')
+  }
   assertLimits(manifest.files)
+  assertPortableTree(Object.keys(manifest.files))
   let filePayload
   let creds = null
   if (bundle.encrypted) {
@@ -461,6 +564,9 @@ export function parseBundle(input, passphrase = null, { namespace = null } = {})
     }
   }
   if (creds !== null) {
+    if (Buffer.byteLength(JSON.stringify(creds), 'utf8') > MAX_CREDENTIALS_BYTES) {
+      throw new SyncError('credentials-too-large', `凭据数据超过 ${MAX_CREDENTIALS_BYTES} 字节上限`)
+    }
     const sanitized = sanitizeCredentials(creds)
     creds = { refs: sanitized.refs, records: sanitized.records }
     const digest = credentialsDigest(creds)
@@ -478,10 +584,15 @@ export function parseBundle(input, passphrase = null, { namespace = null } = {})
   for (const rel of manifestPaths) {
     assertSafeRelPath(rel)
     const info = manifest.files[rel]
-    const data = Buffer.from(String(filePayload[rel] ?? ''), 'base64')
+    const encoded = filePayload[rel]
+    if (typeof encoded !== 'string' || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) {
+      throw new SyncError('invalid-bundle', `文件不是合法 base64：${rel}`)
+    }
+    const data = Buffer.from(encoded, 'base64')
+    if (data.toString('base64') !== encoded) throw new SyncError('invalid-bundle', `文件不是规范 base64：${rel}`)
     if (data.length !== info.bytes) throw new SyncError('bundle-hash-mismatch', `文件大小与清单不一致：${rel}`)
     if (sha256(data) !== info.sha256) throw new SyncError('bundle-hash-mismatch', `文件哈希与清单不一致：${rel}`)
-    files[rel] = { data, mtime: Number.isInteger(info.mtime) ? info.mtime : 0 }
+    files[rel] = { data, mtime: safeMtime(info.mtime) }
   }
   const expectRev = computeRev(manifest.namespace, manifest.files, manifest.credentials?.sha256 ?? '')
   if (expectRev !== manifest.rev) throw new SyncError('bundle-hash-mismatch', '同步包 rev 校验失败')

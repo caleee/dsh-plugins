@@ -32,6 +32,9 @@ test('scanSelection keeps only syncable files and skips excluded trees', () => {
     put(h, 'skills/demo/SKILL.md', 'skill')
     put(h, 'skills/demo/node_modules/y.js', 'y')
     put(h, 'skills/demo/.env', 'SECRET=1')
+    put(h, 'skills/demo/cache/note.md', 'cache')
+    put(h, 'skills/demo/logs/run.md', 'log')
+    put(h, 'skills/demo/storages/data.json', '{}')
     put(h, 'storages/state.json', '{}')
     put(h, '.credentials.yaml', 'version: 1')
     put(h, '.env', 'TOKEN=1')
@@ -42,6 +45,9 @@ test('scanSelection keeps only syncable files and skips excluded trees', () => {
       'profiles/desktop/package.json',
       'settings.yaml',
       'skills/demo/SKILL.md',
+      'skills/demo/cache/note.md',
+      'skills/demo/logs/run.md',
+      'skills/demo/storages/data.json',
     ])
   } finally {
     rmSync(h, { recursive: true, force: true })

@@ -131,7 +131,7 @@ window.__ModuleLoader__.load({
     }
     function draftToFields(draft) {
       return {
-        profiles: splitList(draft.profiles).filter((p) => /^(?!\.)[^/\\\0]+$/.test(p)),
+        profiles: splitList(draft.profiles).filter((p) => /^[A-Za-z0-9._-]+$/.test(p) && p !== '.' && p !== '..'),
         workspaceId: String(draft.workspaceId ?? '').trim(),
         autoSync: Boolean(draft.autoSync),
         autoSyncIntervalSec: clampInt(draft.autoSyncIntervalSec, 30, 1, 86400),
@@ -441,7 +441,9 @@ window.__ModuleLoader__.load({
     function formatChannel(name, info) {
       if (!info) return name
       const last = info.lastSyncAt ? new Date(info.lastSyncAt).toLocaleString() : ''
-      const err = info.lastError ? ` !${info.lastError.code ?? info.lastError.message ?? ''}` : ''
+      const raw = info.lastError
+      const text = typeof raw === 'string' ? raw : String(raw?.code ?? raw?.message ?? '').trim() || 'error'
+      const err = raw ? ` !${text}` : ''
       return `${name}${last ? ` · ${last}` : ''}${err}`
     }
 
@@ -790,7 +792,7 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'locale', 'configForms', 'remote'],
       apply,
       __internal: {
-        dictionaries, descriptorsFor, callRemote, unwrapRemote, draftFromSnapshot, draftToFields,
+        dictionaries, descriptorsFor, callRemote, unwrapRemote, draftFromSnapshot, draftToFields, formatChannel,
         persistDraft, splitList, clampInt, summarizeSync, toBase64,
       },
     }

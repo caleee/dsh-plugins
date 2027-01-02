@@ -1,18 +1,18 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, watch, writeFileSync, utimesSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, rmdirSync, statSync, watch, writeFileSync, utimesSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { homedir, hostname } from 'node:os'
 import { randomBytes, randomUUID } from 'node:crypto'
 import Schema from '@deepseek-ai/schemastery'
 import {
   MAX_FILE_BYTES, SyncError,
-  assertAllowedRel, assertSafeRelPath, buildBundle, contentEqual,
+  assertAllowedRel, assertPortableTree, assertSafeRelPath, buildBundle, contentEqual,
   hasCredentials, isDeniedRef, mergeTrees, namespaceForAccount,
   namespaceForWorkspace, parseBundle, sanitizeCredentials, scanSecrets, scanSelection,
-  selectRecordKeys, sha256, toBuffer,
+  safeMtime, selectRecordKeys, sha256, toBuffer,
 } from './lib.js'
 import {
   GIT_TOKEN_RECORD, LAN_CODE_RECORD, LAN_PAIRING_RECORD,
-  createGitTransport, createLanClientTransport, createLanTransport, createRunner,
+  createGitTransport, createLanClientTransport, createLanTransport, createRunner, discoverLanPeers,
   createSshTransport, generateLanIdentity, generatePairingCode, isValidPairingCode, normalizePairingCode,
 } from './adapters.js'
 
@@ -88,6 +88,10 @@ export function normalizeConfig(config) {
   profiles = [...new Set(profiles.map((p) => String(p).trim()).filter((p) => /^[A-Za-z0-9._-]+$/.test(p) && p !== '.' && p !== '..'))]
   const gitAuth = ['auto', 'token', 'ssh', 'none'].includes(get('gitAuth')) ? get('gitAuth') : 'auto'
   const namePart = str('lanName') || hostname()
+  const portOf = (key, fallback, min) => {
+    const value = Number(get(key))
+    return Number.isInteger(value) && value >= min && value <= 65535 ? value : fallback
+  }
   return {
     profiles,
     credentialsEnabled: Boolean(get('credentialsEnabled')),
@@ -108,8 +112,8 @@ export function normalizeConfig(config) {
     sshIdentityFile: str('sshIdentityFile'),
     sshPort: Math.min(65535, Math.max(1, Number(get('sshPort')) || 22)),
     lanEnabled: Boolean(get('lanEnabled')),
-    lanPort: Number.isInteger(Number(get('lanPort'))) ? Number(get('lanPort')) : 53821,
-    lanDiscoveryPort: Number.isInteger(Number(get('lanDiscoveryPort'))) ? Number(get('lanDiscoveryPort')) : 53822,
+    lanPort: portOf('lanPort', 53821, 0),
+    lanDiscoveryPort: portOf('lanDiscoveryPort', 53822, 0),
     lanName: namePart,
     exportDir: str('exportDir'),
     workspaceId: str('workspaceId'),
@@ -137,8 +141,9 @@ function writeLocalFile(abs, data, mtime = 0) {
   mkdirSync(dirname(abs), { recursive: true })
   const tmp = `${abs}.dsh-sync.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
   writeFileSync(tmp, data)
-  if (mtime > 0) {
-    const d = new Date(mtime)
+  const safe = safeMtime(mtime)
+  if (safe > 0) {
+    const d = new Date(safe)
     utimesSync(tmp, d, d)
   }
   renameSync(tmp, abs)
@@ -149,6 +154,19 @@ function safeJoin(homeDir, rel) {
   const home = resolve(homeDir)
   const abs = resolve(home, rel)
   if (abs !== home && !abs.startsWith(home + sep)) throw new SyncError('unsafe-path', `路径越界：${rel}`)
+  // Never let a symlink inside the sync root redirect a write outside it (or
+  // follow an attacker-controlled link to overwrite another local file). Walk
+  // every existing component from the root; a missing component ends the walk.
+  let current = home
+  for (const part of rel.split('/')) {
+    current = join(current, part)
+    let info
+    try { info = lstatSync(current) } catch (error) {
+      if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') break
+      throw error
+    }
+    if (info.isSymbolicLink()) throw new SyncError('unsafe-path', `路径包含符号链接，拒绝访问：${rel}`)
+  }
   return abs
 }
 
@@ -220,9 +238,9 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
   let pendingCredentials = null
   let lanServer = null
   let lanServerKey = null
-  let pairingCache = null
   let disposed = false
   let timer = null
+  let timerMs = null
   let supervisor = null
   let watchTimer = null
   let ignoreWatchUntil = 0
@@ -245,11 +263,24 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
 
   function ensureState() {
     if (state) return state
-    const loaded = readJson(stateFile, null)
+    let loaded = null
+    if (existsSync(stateFile)) {
+      try { loaded = JSON.parse(readFileSync(stateFile, 'utf8')) } catch { loaded = null }
+    }
     if (loaded && typeof loaded === 'object' && typeof loaded.workspaceId === 'string' && loaded.workspaceId) {
       state = loaded
       if (state.version !== 1) state.version = 1
     } else {
+      if (existsSync(stateFile)) {
+        // Never silently overwrite an unreadable state file: keep the bytes for
+        // recovery before starting with a fresh workspace id.
+        try {
+          mkdirSync(stateDir, { recursive: true })
+          renameSync(stateFile, `${stateFile}.corrupt-${Date.now()}`)
+        } catch (error) {
+          logWarn(`无法备份损坏的状态文件：${error?.message ?? error}`)
+        }
+      }
       state = { version: 1, workspaceId: randomUUID() }
     }
     if (!state.deviceId) state.deviceId = null
@@ -348,7 +379,7 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
     const out = {}
     for (const [rel, info] of Object.entries(entry.files)) {
       try {
-        out[rel] = { data: readFileSync(safeJoin(root, rel)), mtime: Number(info?.mtime) || 0 }
+        out[rel] = { data: readFileSync(safeJoin(root, rel)), mtime: safeMtime(info?.mtime) }
       } catch { /* missing base copy is treated as absent */ }
     }
     return out
@@ -364,7 +395,7 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
       const abs = safeJoin(root, rel)
       mkdirSync(dirname(abs), { recursive: true })
       writeFileSync(abs, data)
-      meta[rel] = { sha256: sha256(data), bytes: data.length, mtime: Number(entry.mtime) || 0 }
+      meta[rel] = { sha256: sha256(data), bytes: data.length, mtime: safeMtime(entry.mtime) }
     }
     st.base[ns] = { rev: rev ?? null, files: meta }
   }
@@ -402,12 +433,91 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
     }
   }
 
+  function directoryWillClear(absDir, relDir, deletions) {
+    let entries
+    try { entries = readdirSync(absDir, { withFileTypes: true }) } catch { return false }
+    // Only a directory whose entire content is scheduled for deletion is
+    // replaceable by a file. Untracked/empty directories are left alone.
+    if (entries.length === 0) return false
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) return false
+      const relChild = `${relDir}/${entry.name}`
+      if (entry.isDirectory()) {
+        if (!directoryWillClear(join(absDir, entry.name), relChild, deletions)) return false
+      } else if (!entry.isFile() || !deletions.has(relChild)) {
+        return false
+      }
+    }
+    return true
+  }
+
+  function pruneEmptyParents(abs, homeDir) {
+    const home = resolve(homeDir)
+    let dir = dirname(abs)
+    while (dir !== home && dir.startsWith(home + sep)) {
+      try { rmdirSync(dir) } catch { break }
+      dir = dirname(dir)
+    }
+  }
+
   function applyMergeToDisk(st, ns, merged, localFiles) {
     const changed = []
+    const writes = []
+    const deletions = new Set()
     for (const [rel, out] of Object.entries(merged)) {
       const cur = localFiles[rel]?.data ?? null
       const target = out?.data ?? null
       if (!contentEqual(cur, target)) changed.push(rel)
+      if (target === null || target === undefined) {
+        if (cur !== null) deletions.add(rel)
+      } else if (cur === null || !cur.equals(target)) {
+        writes.push(rel)
+      }
+    }
+    // Reject everything that cannot be materialized on a case-insensitive /
+    // Windows filesystem before taking a backup or touching a local file.
+    assertPortableTree(Object.keys(merged).filter((rel) => (merged[rel]?.data ?? null) !== null))
+    // Validate the complete write plan up front so a collision cannot leave a
+    // half-merged tree on disk.
+    for (const rel of writes) {
+      safeJoin(homeDir, rel)
+      const parts = rel.split('/')
+      let current = homeDir
+      for (let i = 0; i < parts.length; i += 1) {
+        current = join(current, parts[i])
+        let info
+        try { info = lstatSync(current) } catch (error) {
+          if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') break
+          throw error
+        }
+        if (info.isSymbolicLink()) throw new SyncError('unsafe-path', `目标路径包含符号链接：${rel}`)
+        const relPart = parts.slice(0, i + 1).join('/')
+        const isLast = i === parts.length - 1
+        if (info.isDirectory()) {
+          if (!isLast) continue
+          // A directory can only be replaced by a file when every entry in it
+          // is a file this same merge is deleting (a base type change).
+          if (!directoryWillClear(current, relPart, deletions)) {
+            throw new SyncError('path-collision', `目标路径被目录占用且目录不在本次删除范围：${rel}`)
+          }
+        } else if (info.isFile()) {
+          if (isLast) continue
+          if (!deletions.has(relPart)) {
+            throw new SyncError('path-collision', `目标路径的父级被未删除的文件占用：${relPart} ↔ ${rel}`)
+          }
+        } else {
+          throw new SyncError('path-collision', `目标路径被非普通文件占用：${relPart}`)
+        }
+      }
+    }
+    for (const rel of deletions) {
+      const abs = safeJoin(homeDir, rel)
+      let info
+      try { info = lstatSync(abs) } catch (error) {
+        if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') continue
+        throw error
+      }
+      if (!info.isFile()) throw new SyncError('path-collision', `待删除路径已不是普通文件：${rel}`)
     }
     if (changed.length > 0) {
       const backupDir = join(backupsRoot, ns, `${Date.now()}-${randomBytes(3).toString('hex')}`)
@@ -418,15 +528,16 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
         writeFileSync(abs, localFiles[rel].data)
       }
     }
-    for (const [rel, out] of Object.entries(merged)) {
+    for (const rel of deletions) {
       const abs = safeJoin(homeDir, rel)
-      const cur = localFiles[rel]?.data ?? null
-      const target = out?.data ?? null
-      if (target === null || target === undefined) {
-        if (cur !== null) rmSync(abs, { force: true })
-      } else if (cur === null || !cur.equals(target)) {
-        writeLocalFile(abs, target, Number(out.mtime) || 0)
+      try { rmSync(abs, { force: true }) } catch (error) {
+        if (error?.code !== 'ENOENT' && error?.code !== 'ENOTDIR') throw error
       }
+      pruneEmptyParents(abs, homeDir)
+    }
+    for (const rel of writes) {
+      const abs = safeJoin(homeDir, rel)
+      writeLocalFile(abs, merged[rel].data, merged[rel].mtime)
     }
     return changed.length
   }
@@ -434,7 +545,7 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
   async function collectExportCredentials(cfg) {
     if (!cfg.credentialsEnabled) return null
     const svc = credentialsService()
-    if (!svc) return null
+    if (!svc) throw new SyncError('credentials-unavailable', '已启用凭据同步，但凭据服务不可用')
     const refs = {}
     for (const ref of cfg.credentialRefs) {
       if (isDeniedRef(ref)) continue
@@ -505,7 +616,6 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
   }
 
   async function readLanPairing() {
-    if (pairingCache) return pairingCache
     const svc = credentialsService()
     if (!svc) return null
     try {
@@ -517,8 +627,7 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
       const clientPub = String(payload.clientPub ?? '')
       const clientPrivateKey = String(payload.clientPrivateKey ?? '')
       if (!host || !Number.isInteger(port) || port < 1 || port > 65535 || !clientPub || !clientPrivateKey) return null
-      pairingCache = { host, port, clientPub, clientPrivateKey }
-      return pairingCache
+      return { host, port, clientPub, clientPrivateKey }
     } catch { return null }
   }
 
@@ -528,7 +637,7 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
     }
     if (!lanServer) {
       const extra = options.lanOptions ?? {}
-      lanServer = createLanTransport({
+      const candidate = createLanTransport({
         namespace: nsInfo.namespace,
         deviceId: await resolveDeviceId(),
         name: cfg.lanName || hostname(),
@@ -551,7 +660,13 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
         },
         logger,
       })
-      await lanServer.start()
+      try {
+        await candidate.start()
+      } catch (error) {
+        try { await candidate.stop() } catch { /* ignore */ }
+        throw error
+      }
+      lanServer = candidate
       lanServerKey = { ns: nsInfo.namespace, port: cfg.lanPort, discoveryPort: cfg.lanDiscoveryPort }
     }
     return lanServer
@@ -761,14 +876,20 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
     if (disposed) return
     let cfg
     try { cfg = cfgNow() } catch { return }
-    if (cfg.autoSync && !timer) {
-      timer = setInterval(() => {
-        api.syncNow({}).catch((error) => logWarn(`auto sync failed: ${error?.message ?? error}`))
-      }, cfg.autoSyncIntervalSec * 1000)
-      timer.unref?.()
-    } else if (!cfg.autoSync && timer) {
+    if (cfg.autoSync) {
+      const wantMs = cfg.autoSyncIntervalSec * 1000
+      if (!timer || timerMs !== wantMs) {
+        if (timer) clearInterval(timer)
+        timer = setInterval(() => {
+          api.syncNow({}).catch((error) => logWarn(`auto sync failed: ${error?.message ?? error}`))
+        }, wantMs)
+        timer.unref?.()
+        timerMs = wantMs
+      }
+    } else if (timer) {
       clearInterval(timer)
       timer = null
+      timerMs = null
     }
     if (!cfg.lanEnabled && lanServer) stopLan().catch(() => {})
   }
@@ -875,6 +996,7 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
     async lock() {
       return exclusive(async () => {
         sessionPassphrase = null
+        pendingCredentials = null
         return { locked: true }
       })
     },
@@ -904,7 +1026,11 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
         if (typeof input?.contentBase64 === 'string' && input.contentBase64.length > 0) {
           // The settings UI uploads the picked file's bytes; the Host never
           // needs to guess where a browser-side file picker lives on disk.
-          try { raw = Buffer.from(input.contentBase64, 'base64') } catch { throw new SyncError('invalid-input', '导入内容不是合法 base64') }
+          const b64 = input.contentBase64.replace(/\s+/g, '')
+          if (b64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) {
+            throw new SyncError('invalid-input', '导入内容不是合法 base64')
+          }
+          raw = Buffer.from(b64, 'base64')
         } else {
           if (!file) throw new SyncError('invalid-input', '缺少导入文件路径')
           try { raw = readFileSync(resolve(homeDir, file)) } catch { throw new SyncError('import-file-missing', `无法读取导入文件：${file}`) }
@@ -912,10 +1038,15 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
         const parsePass = typeof input?.passphrase === 'string' && input.passphrase.length > 0 ? input.passphrase : sessionPassphrase
         const parsed = parseBundle(raw, parsePass, { namespace: null })
         for (const rel of Object.keys(parsed.files)) assertAllowedRel(rel, cfg.profiles)
+        const incomingCredentials = parsed.credentials ?? null
+        if (input?.applyCredentials === true && incomingCredentials) {
+          // Refuse before any file, base or pending-credential mutation.
+          if (!cfg.credentialsEnabled) throw new SyncError('credentials-disabled', '请先在插件配置中启用凭据同步并列出允许的引用/记录')
+          if (!credentialsService()) throw new SyncError('credentials-unavailable', '凭据服务不可用')
+        }
         const nsInfo = await resolveNamespaceInfo()
         const ns = nsInfo.namespace
         const st = ensureState()
-        if (parsed.credentials) pendingCredentials = parsed.credentials
         const mode = input?.mode === 'overwrite' ? 'overwrite' : 'merge'
         let result
         if (mode === 'overwrite') {
@@ -928,6 +1059,7 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
           ignoreWatchUntil = Date.now() + 2000
           const changed = applyMergeToDisk(st, ns, merged, localFiles)
           writeBase(st, ns, parsed.files, parsed.rev)
+          if (incomingCredentials) pendingCredentials = incomingCredentials
           saveState()
           result = {
             mode, status: 'applied', changed, rev: parsed.rev, conflicts: [],
@@ -943,12 +1075,14 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
           const { merged, conflicts, summary } = mergeTrees({ base: baseFiles, local: localFiles, remote: parsed.files })
           if (conflicts.length > 0) {
             recordConflicts(st, ns, parsed.rev, conflicts)
+            if (incomingCredentials) pendingCredentials = incomingCredentials
             saveState()
             result = { mode, status: 'conflicts', conflicts: listConflicts(st, ns), summary, rev: parsed.rev, credentialsPending: Boolean(pendingCredentials) }
           } else {
             ignoreWatchUntil = Date.now() + 2000
             const changed = applyMergeToDisk(st, ns, merged, localFiles)
             writeBase(st, ns, parsed.files, parsed.rev)
+            if (incomingCredentials) pendingCredentials = incomingCredentials
             saveState()
             result = {
               mode, status: 'applied', changed, rev: parsed.rev, conflicts: [],
@@ -956,9 +1090,8 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
             }
           }
         }
-        if (input?.applyCredentials === true && pendingCredentials) {
-          if (!cfg.credentialsEnabled) throw new SyncError('credentials-disabled', '请先在插件配置中启用凭据同步并列出允许的引用/记录')
-          result.credentials = await applyCredentialsToStore(pendingCredentials, { overwrite: input?.overwrite === true, cfg })
+        if (input?.applyCredentials === true && result.status === 'applied' && incomingCredentials) {
+          result.credentials = await applyCredentialsToStore(incomingCredentials, { overwrite: input?.overwrite === true, cfg })
           pendingCredentials = null
           result.credentialsPending = false
         }
@@ -1037,7 +1170,6 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
         if (!probe?.ok) throw new SyncError(probe?.error?.code ?? 'lan-probe-failed', probe?.error?.message ?? '对端探测失败')
         const pairing = { host, port, clientPub: identity.clientPub, clientPrivateKey: identity.clientPrivateKey }
         await svc.modifyRecord(LAN_PAIRING_RECORD, async () => ({ kind: 'lan-pairing', payload: pairing }))
-        pairingCache = pairing
         return { peer: { host, port }, verified: true }
       })
     },
@@ -1049,7 +1181,6 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
           try { await svc.deleteRecord(LAN_PAIRING_RECORD) } catch { /* already absent */ }
         }
         try { rmSync(join(stateDir, 'lan', 'paired-peers.json'), { force: true }) } catch { /* revoke host-side peers if this device hosts */ }
-        pairingCache = null
         return { paired: false }
       })
     },
@@ -1057,10 +1188,20 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
     async lanPeers() {
       return exclusive(async () => {
         const cfg = cfgNow()
-        if (!cfg.lanEnabled) return { peers: [] }
         const nsInfo = await resolveNamespaceInfo()
-        const server = await ensureLan(cfg, nsInfo)
-        return { peers: server.listPeers(30000) }
+        if (cfg.lanEnabled) {
+          const server = await ensureLan(cfg, nsInfo)
+          return { peers: server.listPeers(30000) }
+        }
+        const extra = options.lanOptions ?? {}
+        const port = Number(extra.discoveryPort ?? cfg.lanDiscoveryPort)
+        if (!Number.isInteger(port) || port < 1 || port > 65535) return { peers: [] }
+        const peers = await discoverLanPeers({
+          namespace: nsInfo.namespace, discoveryPort: port,
+          deviceId: await resolveDeviceId(), name: cfg.lanName || hostname(),
+          timeoutMs: extra.discoverTimeoutMs ?? 1200, targets: extra.discoverTargets ?? null,
+        })
+        return { peers }
       })
     },
 
@@ -1100,7 +1241,10 @@ export function createSyncEngine({ ctx = null, config = {}, options = {} } = {})
 
     dispose() {
       disposed = true
+      sessionPassphrase = null
+      pendingCredentials = null
       if (timer) { clearInterval(timer); timer = null }
+      timerMs = null
       if (supervisor) { clearInterval(supervisor); supervisor = null }
       if (watchTimer) { clearTimeout(watchTimer); watchTimer = null }
       for (const watcher of watchers) {

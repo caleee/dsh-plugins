@@ -42,6 +42,9 @@ export function createRunner() {
         }
         const out = []
         const err = []
+        // A child that exits before consuming stdin makes end()/write raise
+        // EPIPE asynchronously; swallow it so it cannot crash the Host.
+        child.stdin.on('error', () => {})
         child.stdout.on('data', (chunk) => out.push(chunk))
         child.stderr.on('data', (chunk) => err.push(chunk))
         child.on('error', (error) => resolve({ code: 127, stdout: '', stderr: String(error?.message ?? error) }))
@@ -118,6 +121,10 @@ export function createGitTransport({
   if (!/^[A-Za-z0-9._/-]+$/.test(branchName) || branchName.includes('..') || branchName.startsWith('-')) {
     throw new SyncError('invalid-git-branch', `非法分支名：${branchName}`)
   }
+  const rawRemote = String(remoteUrl ?? '')
+  if (rawRemote && (rawRemote.startsWith('-') || /[\s\0]/.test(rawRemote) || /^ext::/i.test(rawRemote))) {
+    throw new SyncError('git-remote-invalid', 'Git 仓库地址无效（不支持以 - 开头、空白字符或 ext:: 协议）')
+  }
   const bundleRel = `sync/${ns}/bundle.dshsync.gz`
 
   function resolveAuth() {
@@ -135,8 +142,8 @@ export function createGitTransport({
       let sshCommand = 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
       if (identityFile) {
         if (!existsSync(identityFile)) return { error: fail('git-identity-missing', `SSH 私钥不存在：${identityFile}`) }
-        const key = identityFile.replace(/\\/g, '/').replace(/"/g, '\\"')
-        sshCommand += ` -i "${key}" -o IdentitiesOnly=yes`
+        const key = identityFile.replace(/\\/g, '/')
+        sshCommand += ` -i ${shQuote(key)} -o IdentitiesOnly=yes`
       }
       env.GIT_SSH_COMMAND = sshCommand
     } else if (mode === 'token') {
@@ -233,7 +240,7 @@ export function createGitTransport({
         const push = await git(['push', 'origin', `HEAD:refs/heads/${branchName}`], { cwd: dir, env: prepared.env })
         if (push.code !== 0) {
           const text = String(push.stderr || '')
-          if (/non-fast-forward|fetch first|rejected|failed to push/i.test(text)) {
+          if (/non-fast-forward|fetch first|!\s*\[rejected\]/i.test(text)) {
             return { ok: false, error: { code: 'remote-conflict', message: '远端分支已更新，请先同步后再重试' } }
           }
           return fail('git-push-failed', redact(text))
@@ -259,6 +266,31 @@ function remoteShellPath(dir) {
   return shQuote(raw)
 }
 
+// Parse the length-prefixed frame emitted by pullScript:
+//   "B <bundle-bytes>\n" + bundle + "R <rev-bytes>\n" + rev
+function parseFramedRemote(raw) {
+  const nl = raw.indexOf(0x0a)
+  if (nl < 0) return null
+  const head = raw.subarray(0, nl).toString('utf8')
+  const bundleMatch = /^B (\d+)$/.exec(head)
+  if (!bundleMatch) return null
+  const bundleLen = Number(bundleMatch[1])
+  let offset = nl + 1
+  if (bundleLen > raw.length - offset) return null
+  const bundle = raw.subarray(offset, offset + bundleLen)
+  offset += bundleLen
+  const revNl = raw.indexOf(0x0a, offset)
+  if (revNl < 0) return null
+  const revHead = raw.subarray(offset, revNl).toString('utf8')
+  const revMatch = /^R (\d+)$/.exec(revHead)
+  if (!revMatch) return null
+  const revLen = Number(revMatch[1])
+  offset = revNl + 1
+  if (revLen > raw.length - offset) return null
+  const rev = raw.subarray(offset, offset + revLen).toString('utf8').trim() || null
+  return { bundle, expected: rev }
+}
+
 /**
  * Generic SSH file channel: no git on the remote host; only ssh + POSIX sh.
  * Files live in <remoteDir>/sync/<namespace>/{bundle.dshsync.gz,current.rev}.
@@ -280,9 +312,13 @@ export function createSshTransport({ runner, namespace, target, remoteDir = '~/.
   }
 
   async function exec(script, opts = {}) {
-    if (!target || !/^[^\s]+$/.test(target)) return { code: 255, stdout: '', stderr: '未配置 SSH 目标（user@host 或 ~/.ssh/config 别名）' }
+    if (!target || !/^[^-\s][^\s]*$/.test(target)) return { code: 255, stdout: '', stderr: '未配置 SSH 目标（user@host 或 ~/.ssh/config 别名）' }
     return runner.run('ssh', buildArgs(script), opts)
   }
+
+  // One SSH round-trip returns a length-prefixed pair, so a concurrent push
+  // cannot mix an old bundle with a new rev (or vice versa).
+  const pullScript = `if [ -f ${bundlePath} ]; then n=$(wc -c < ${bundlePath} | tr -d ' '); printf 'B %s\\n' "$n"; cat ${bundlePath}; if [ -f ${revPath} ]; then m=$(wc -c < ${revPath} | tr -d ' '); else m=0; fi; printf 'R %s\\n' "$m"; if [ "$m" -gt 0 ]; then cat ${revPath}; fi; fi`
 
   return {
     async probe() {
@@ -292,14 +328,13 @@ export function createSshTransport({ runner, namespace, target, remoteDir = '~/.
     },
 
     async pull() {
-      const res = await exec(`if [ -f ${bundlePath} ]; then cat ${bundlePath}; fi`, { buffer: true })
+      const res = await exec(pullScript, { buffer: true })
       if (res.code !== 0) return fail('ssh-pull-failed', redact(res.stderr || 'SSH 读取失败'))
-      const bytes = Buffer.isBuffer(res.stdout) ? res.stdout : Buffer.from(res.stdout)
-      if (bytes.length === 0) return { ok: true, bundle: null, expected: null }
-      const revRes = await exec(`if [ -f ${revPath} ]; then cat ${revPath}; fi`)
-      if (revRes.code !== 0) return fail('ssh-pull-failed', redact(revRes.stderr || 'SSH 读取版本失败'))
-      const expected = String(revRes.stdout || '').trim() || null
-      return { ok: true, bundle: bytes, expected }
+      const raw = Buffer.isBuffer(res.stdout) ? res.stdout : Buffer.from(res.stdout)
+      if (raw.length === 0) return { ok: true, bundle: null, expected: null }
+      const parsed = parseFramedRemote(raw)
+      if (!parsed) return fail('ssh-pull-failed', 'SSH 远端响应格式无效')
+      return { ok: true, bundle: parsed.bundle, expected: parsed.expected }
     },
 
     async push(bytes, { rev, expected } = {}) {
@@ -335,11 +370,14 @@ export function createSshTransport({ runner, namespace, target, remoteDir = '~/.
 
 const LAN_PATH_HELLO = '/dsh-sync/v1/hello'
 const LAN_PATH_OP = '/dsh-sync/v1/op'
-const LAN_HTTP_BODY_LIMIT = 96 * 1024 * 1024
+// A synced bundle is at most MAX_TOTAL_BYTES raw; it is encrypted and encoded
+// twice on the LAN wire (sealed payload + envelope). Leave slack for headers.
+export const LAN_HTTP_BODY_LIMIT = 160 * 1024 * 1024
 const PAIR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const LAN_CODE_TTL_MS = 10 * 60 * 1000
 export const LAN_CODE_LOCK_MS = 10 * 60 * 1000
 export const LAN_MAX_CODE_FAILURES = 5
+export const LAN_MAX_PEERS = 256
 
 export function normalizePairingCode(code) {
   return String(code ?? '').replace(/[\s-]/g, '').toUpperCase()
@@ -606,6 +644,7 @@ async function listenHttp(server, startPort, tries = 20) {
 export function createLanTransport({
   namespace, deviceId, name = 'DSH', stateDir, httpPort = 53821, discoveryPort = 53822,
   announceMs = 5000, broadcastAddr = null, getCode = () => null, logger = null, onConsumeCode = null,
+  codeLockMs = LAN_CODE_LOCK_MS,
 }) {
   const ns = assertNamespace(namespace)
   const device = String(deviceId || 'unknown')
@@ -622,6 +661,7 @@ export function createLanTransport({
   let actualDiscoveryPort = null
   let hostKey = null
   const peers = new Map()
+  const ipFailures = new Map()
 
   mkdirSync(join(stateDir, 'lan', 'bundles'), { recursive: true })
   mkdirSync(join(stateDir, 'lan', 'revs'), { recursive: true })
@@ -711,16 +751,28 @@ export function createLanTransport({
     return state
   }
 
-  function registerFailure(entry) {
-    if (!entry || entry.mode !== 'code') return
-    const state = readPairState()
-    if (!state || state.code !== entry.code || state.issuedAt !== entry.issuedAt) return
-    state.failures = (Number(state.failures) || 0) + 1
-    if (state.failures >= LAN_MAX_CODE_FAILURES) {
-      state.lockedUntil = Date.now() + LAN_CODE_LOCK_MS
-      state.failures = 0
+  // Lockout is tracked per source address, not globally: an unauthenticated
+  // peer flooding bad envelopes must not lock out legitimate pairing clients.
+  function ipIsLocked(ip, now) {
+    const item = ipFailures.get(ip)
+    if (!item) return false
+    if (item.lockedUntil && now >= item.lockedUntil) { ipFailures.delete(ip); return false }
+    return Boolean(item.lockedUntil && now < item.lockedUntil)
+  }
+
+  function registerIpFailure(ip, now) {
+    const item = ipFailures.get(ip) ?? { failures: 0, lockedUntil: 0 }
+    if (item.lockedUntil && now >= item.lockedUntil) { item.failures = 0; item.lockedUntil = 0 }
+    if (item.lockedUntil && now < item.lockedUntil) return
+    item.failures += 1
+    if (item.failures >= LAN_MAX_CODE_FAILURES) {
+      item.lockedUntil = now + Math.max(1, Number(codeLockMs) || LAN_CODE_LOCK_MS)
+      item.failures = 0
     }
-    writePrivateJson(pairStatePath, state)
+    ipFailures.set(ip, item)
+    if (ipFailures.size > 256) {
+      for (const [key, value] of ipFailures) if (!value.lockedUntil || now >= value.lockedUntil) ipFailures.delete(key)
+    }
   }
 
   function readRemote() {
@@ -766,6 +818,7 @@ export function createLanTransport({
   }
 
   async function handleHttp(req, res) {
+    const remoteAddr = String(req.socket?.remoteAddress ?? 'unknown')
     const send = (status, object) => {
       const body = Buffer.from(JSON.stringify(object), 'utf8')
       res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': body.length, 'cache-control': 'no-store' })
@@ -806,21 +859,25 @@ export function createLanTransport({
           const host = getHostKey()
           hostPub = host.publicKey
           try { key = derivePairedKey(host.privateKey, body.clientPub, body.clientNonce, hostNonce) } catch { send(400, { ok: false, error: { code: 'bad-key' } }); return }
-          entry = { mode, key, clientPub: body.clientPub, clientNonce: body.clientNonce, hostPub, hostNonce, deviceId: peerId, createdAt: now }
+          entry = { mode, key, clientPub: body.clientPub, clientNonce: body.clientNonce, hostPub, hostNonce, deviceId: peerId, createdAt: now, ip: remoteAddr }
         } else {
           const state = await resolveCodeState()
           if (!state) { send(409, { ok: false, error: { code: 'pairing-code-not-set', message: '尚未生成配对码' } }); return }
           if (state.used) { send(409, { ok: false, error: { code: 'pairing-code-used', message: '配对码已使用，请重新生成' } }); return }
           if (now - state.issuedAt > LAN_CODE_TTL_MS) { send(410, { ok: false, error: { code: 'pairing-code-expired', message: '配对码已过期（10 分钟有效），请重新生成' } }); return }
-          if (state.lockedUntil && now < state.lockedUntil) { send(429, { ok: false, error: { code: 'pairing-locked', message: '配对失败次数达到上限，已暂时锁定，请重新生成配对码' } }); return }
+          if (ipIsLocked(remoteAddr, now)) { send(429, { ok: false, error: { code: 'pairing-locked', message: '该来源配对失败次数达到上限，已暂时锁定，请稍后重试' } }); return }
           const host = generateKeyPairSync('x25519')
           hostPub = host.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
           try { key = deriveLanKey(host.privateKey, body.clientPub, state.code) } catch { send(400, { ok: false, error: { code: 'bad-key' } }); return }
-          entry = { mode, key, clientPub: body.clientPub, clientNonce: body.clientNonce, hostPub, hostNonce, createdAt: now, code: state.code, issuedAt: state.issuedAt }
+          entry = { mode, key, clientPub: body.clientPub, clientNonce: body.clientNonce, hostPub, hostNonce, createdAt: now, code: state.code, issuedAt: state.issuedAt, ip: remoteAddr }
         }
         const proof = hostProofFor(key, body.clientPub, body.clientNonce, hostPub, hostNonce)
         for (const [id, item] of pending) if (now - item.createdAt > 120000) pending.delete(id)
-        while (pending.size >= 128) pending.delete(pending.keys().next().value)
+        let sameIpPending = 0
+        for (const item of pending.values()) if (item.ip === remoteAddr) sameIpPending += 1
+        if (sameIpPending >= 16 || pending.size >= 128) {
+          send(429, { ok: false, error: { code: 'lan-busy', message: '握手请求过多，请稍后再试' } }); return
+        }
         pending.set(hostNonce, entry)
         send(200, { v: 1, mode, hostPub, hostNonce, hostProof: proof })
         return
@@ -839,16 +896,17 @@ export function createLanTransport({
           pending.delete(String(body.hostNonce)); send(409, { ok: false, error: { code: 'pairing-code-used', message: '配对码已使用或已轮换，请重新生成' } }); return
         }
         if (now - state.issuedAt > LAN_CODE_TTL_MS) { pending.delete(String(body.hostNonce)); send(410, { ok: false, error: { code: 'pairing-code-expired', message: '配对码已过期（10 分钟有效），请重新生成' } }); return }
-        if (state.lockedUntil && now < state.lockedUntil) { pending.delete(String(body.hostNonce)); send(429, { ok: false, error: { code: 'pairing-locked', message: '配对失败次数达到上限，已暂时锁定，请重新生成配对码' } }); return }
+        if (ipIsLocked(remoteAddr, now)) { pending.delete(String(body.hostNonce)); send(429, { ok: false, error: { code: 'pairing-locked', message: '该来源配对失败次数达到上限，已暂时锁定，请稍后重试' } }); return }
       }
       pending.delete(String(body.hostNonce))
       let request
       try {
         request = JSON.parse(lanOpen(entry.key, body.sealed, String(body.op)).toString('utf8'))
       } catch {
-        registerFailure(entry)
+        if (entry.mode === 'code') registerIpFailure(remoteAddr, now)
         send(403, { ok: false, error: { code: 'unauthorized' } }); return
       }
+      if (entry.mode === 'code') ipFailures.delete(remoteAddr)
       if (request?.namespace !== ns) { send(200, { ok: true, sealed: lanSeal(entry.key, Buffer.from(JSON.stringify({ ok: false, error: { code: 'namespace-mismatch' } })), `${body.op}:resp`) }); return }
       if (entry.mode === 'code' && request?.pair === true) {
         try { rememberPairedPeer(request.deviceId, request.clientKeyPub) } catch (error) {
@@ -893,13 +951,21 @@ export function createLanTransport({
     let msg
     try { msg = JSON.parse(data.toString('utf8')) } catch { return }
     if (!msg || msg.t !== 'dsh-sync' || msg.v !== 1) return
-    if (msg.ns !== ns || typeof msg.deviceId !== 'string' || msg.deviceId === device) return
+    if (msg.ns !== ns || typeof msg.deviceId !== 'string' || !msg.deviceId || msg.deviceId.length > 128 || msg.deviceId === device) return
     if (msg.query === true) {
       if (msg.port && typeof msg.port === 'number') sendUdp(announcePayload(false), rinfo.port, rinfo.address)
       return
     }
     const port = Number(msg.port)
     if (!Number.isInteger(port) || port < 1 || port > 65535) return
+    if (!peers.has(msg.deviceId) && peers.size >= LAN_MAX_PEERS) {
+      let oldestId = null
+      let oldestAt = Infinity
+      for (const [id, peer] of peers) {
+        if (peer.lastSeen < oldestAt) { oldestAt = peer.lastSeen; oldestId = id }
+      }
+      if (oldestId !== null) peers.delete(oldestId)
+    }
     peers.set(msg.deviceId, {
       deviceId: msg.deviceId,
       name: typeof msg.name === 'string' ? msg.name.slice(0, 48) : 'DSH',
@@ -938,9 +1004,17 @@ export function createLanTransport({
 
     async start() {
       if (server) return { httpPort: actualHttpPort, discoveryPort: actualDiscoveryPort }
-      server = createServer((req, res) => { handleHttp(req, res).catch(() => {}) })
-      server.on('clientError', (error, socket2) => { try { socket2.destroy() } catch { /* ignore */ } })
-      actualHttpPort = await listenHttp(server, httpPort)
+      const candidate = createServer((req, res) => { handleHttp(req, res).catch(() => {}) })
+      candidate.on('clientError', (error, socket2) => { try { socket2.destroy() } catch { /* ignore */ } })
+      try {
+        actualHttpPort = await listenHttp(candidate, httpPort)
+      } catch (error) {
+        // Leave the transport stopped so a later start() can retry a free port.
+        try { candidate.close() } catch { /* ignore */ }
+        actualHttpPort = null
+        throw error
+      }
+      server = candidate
       try {
         const udp = await bindUdp(discoveryPort)
         socket = udp.socket
@@ -984,4 +1058,59 @@ export function createLanTransport({
 
 export function localLanPeer(server, host = '127.0.0.1') {
   return { host, port: server.httpPort }
+}
+
+/**
+ * Client-side LAN discovery: send a query datagram and collect host announces
+ * for the same namespace. Works without enabling the Host-side lanEnabled and
+ * without listening on a fixed UDP port.
+ */
+export async function discoverLanPeers({
+  namespace, discoveryPort, deviceId = 'dsh-sync-discover', name = 'DSH',
+  timeoutMs = 1200, targets = null,
+}) {
+  const ns = assertNamespace(namespace)
+  const port = Number(discoveryPort)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return []
+  return new Promise((resolve) => {
+    const sock = dgram.createSocket('udp4')
+    const found = new Map()
+    let done = false
+    const finish = () => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      try { sock.close() } catch { /* already closed */ }
+      resolve([...found.values()].sort((a, b) => a.name.localeCompare(b.name)))
+    }
+    const timer = setTimeout(finish, Math.max(100, Number(timeoutMs) || 1200))
+    timer.unref?.()
+    sock.on('error', finish)
+    sock.on('message', (data, rinfo) => {
+      let msg
+      try { msg = JSON.parse(data.toString('utf8')) } catch { return }
+      if (!msg || msg.t !== 'dsh-sync' || msg.v !== 1 || msg.ns !== ns) return
+      if (msg.query === true || typeof msg.deviceId !== 'string' || !msg.deviceId || msg.deviceId === deviceId) return
+      const httpPort = Number(msg.port)
+      if (!Number.isInteger(httpPort) || httpPort < 1 || httpPort > 65535) return
+      found.set(msg.deviceId, {
+        deviceId: msg.deviceId,
+        name: typeof msg.name === 'string' ? msg.name.slice(0, 48) : 'DSH',
+        host: rinfo.address,
+        port: httpPort,
+        lastSeen: Date.now(),
+      })
+    })
+    sock.bind(0, () => {
+      try { sock.setBroadcast(true) } catch { /* best effort */ }
+      const localPort = sock.address().port
+      const query = JSON.stringify({
+        t: 'dsh-sync', v: 1, ns, deviceId, name: String(name || 'DSH').slice(0, 48), port: localPort, query: true,
+      })
+      const list = Array.isArray(targets) && targets.length ? targets : ['127.0.0.1', ...broadcastTargets()]
+      for (const addr of new Set(list)) {
+        try { sock.send(query, 0, Buffer.byteLength(query), port, String(addr), () => {}) } catch { /* best effort */ }
+      }
+    })
+  })
 }
