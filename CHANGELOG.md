@@ -32,6 +32,17 @@
 - 修正凭据待应用顺序、文件↔目录切换、未纳管目录保护与重复导入冲突处理。
 - 改进 Git / SSH / LAN 通道的失败恢复、LAN 端口重试、配对凭据吊销后的状态刷新与管道错误处理。
 
+## [@caleee/dsh-llm-wiki@0.0.0] - 2027-01-02
+
+### Added
+
+- 新增市场型插件 `@caleee/dsh-llm-wiki`（开发版 0.0.0，尚未发布）：面向 DSH 的 llm-wiki 知识治理插件。skill `llm-wiki` 随包注册（bundled、rank 0、始终可用，正文与瘦身后的 skills 仓副本一致），独立于项目启用开关。
+- 只读工具 `llm_wiki`（`host: independent`）：仅对设置页 `enabledProjects` 启用目录（父目录覆盖子目录）下的会话注册；`action=lint` 按项目 `.llm-wiki.toml` 检查 P1 目录预算、相对链接断链，并可选执行语义标记密度（`semantic` 或 `lint.semantic`）与孤儿页（`orphans` 或 `lint.orphans`，默认关闭）检查，`maxChildren` 可临时覆盖预算；`action=drift` 比较 `[[drift.watch]]` 上游（可限定 `paths`）与本地分析篇的 git 最近提交时间。只读，无写文件、无站点/导航/部署能力，不调用 Python CLI 或 brain。
+- 插件设置页（`plugins.bundle.config` / `plugins.row.config` + `configForms` + `uiWorkspace` 目录选择）按项目目录启用；`enabledProjects` 为 volatile（默认空，全部项目关闭工具），设置页工作区快速添加、已配置目录列表与移除、目录选择器、保存状态与只读提示；宿主监听配置/工作区事件同步每个 agent 的工具可见性。
+- 自包含 lib：最小 TOML 子集解析、配置展平、根定位（`.llm-wiki.toml` → `.git`）、路径包含/忽略规则、P1/断链/语义/孤儿 lint、git 时间漂移比较（可注入 runner）；文档 `README.md`、`docs/DETAIL.md`、locale（en/zh）、icon、LICENSE 同步。
+- 配套的第一阶段（本插件之外）：brain CLI 新增 VitePress-only `site` 域（MkDocs 移除）；skills 仓 `llm-wiki` 瘦身为知识治理（lint/drift/export/pdf/move/clean）；tenant 的 `tz docs` 按职责转发 brain `site` 与 llm-wiki。
+- 配套测试：`packages/dsh-llm-wiki/tests/lib.test.mjs`（16 项）与 `tests/plugin.test.mjs`（6 项），覆盖 TOML、lint/drift、项目门控、只读行为、skill provider 与无写/站点工具注册。
+
 ## [@caleee/dsh-rtk@0.1.4] - 2027-01-02
 
 ### Changed

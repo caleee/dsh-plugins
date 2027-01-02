@@ -1,0 +1,3 @@
+- insert:
+    - id: dsh-llm-wiki
+      name: '@caleee/dsh-llm-wiki'
