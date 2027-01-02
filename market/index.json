@@ -276,8 +276,8 @@
         "zh": "RTK — token 压缩（改写 + 输出压缩）"
       },
       "description": {
-        "en": "Save context with RTK: shadow the shell tool per agent and rewrite commands with rtk rewrite behind independent validation (prefix); compress results with guarded rtk pipe filters, a local vitest passing-line strip, and windowing (pipe), spilling the full output before any lossy reduction. prefix follows rtk readiness and turns on by default; pipe is opt-in. Includes a settings card and a stats page. Requires an optional external rtk CLI (>=1.4.0) on PATH; missing rtk fails open and never blocks.",
-        "zh": "通过 RTK 压缩工具输出以节省上下文：按 agent 遮蔽 shell 工具，用 rtk rewrite 做经过独立校验的命令前缀改写（prefix）；用带护栏的 rtk pipe 过滤、本地 vitest 测试行裁剪与窗口处理压缩结果（pipe），有损压缩前先把原文落盘可回读。默认 prefix 跟随 rtk 就绪自动开启，pipe 需手动开启。提供设置卡与统计页。需要系统 PATH 上可选的外部 rtk CLI（≥1.4.0），缺失时自动降级不阻塞。"
+        "en": "Save context with RTK: shadow the shell tool per agent and rewrite commands with rtk rewrite behind independent validation (prefix); compress results with guarded rtk pipe filters, a local vitest passing-line strip, and windowing (pipe), spilling the full output before any lossy reduction. Both prefix and pipe follow rtk readiness and turn on by default; either can be disabled in the settings card. Includes a settings card and a stats page. Requires an optional external rtk CLI (>=1.4.0) on PATH; missing rtk fails open and never blocks.",
+        "zh": "通过 RTK 压缩工具输出以节省上下文：按 agent 遮蔽 shell 工具，用 rtk rewrite 做经过独立校验的命令前缀改写（prefix）；用带护栏的 rtk pipe 过滤、本地 vitest 测试行裁剪与窗口处理压缩结果（pipe），有损压缩前先把原文落盘可回读。默认 prefix 与 pipe 都跟随 rtk 就绪自动开启，可在设置卡按需关闭。提供设置卡与统计页。需要系统 PATH 上可选的外部 rtk CLI（≥1.4.0），缺失时自动降级不阻塞。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IiBmaWxsPSJub25lIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0icnRrR3JhZCIgeDE9IjEwIiB5MT0iNTQiIHgyPSI1NCIgeTI9IjEwIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiNGNTlFMEIiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIwLjU1IiBzdG9wLWNvbG9yPSIjRUY0NDQ0Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzhCNUNGNiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3QgeD0iMTAiIHk9IjEwIiB3aWR0aD0iNDQiIGhlaWdodD0iNDQiIHJ4PSIxMCIgc3Ryb2tlPSJ1cmwoI3J0a0dyYWQpIiBzdHJva2Utd2lkdGg9IjMuNSIvPgogIDxwYXRoIGQ9Ik0yMiAyMHYyNE0yMiAzMmwxMS0xMk0yMiAzMmwxMiAxMiIgc3Ryb2tlPSJ1cmwoI3J0a0dyYWQpIiBzdHJva2Utd2lkdGg9IjMuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+CiAgPHBhdGggZD0iTTM4IDMyaDEwTTM4IDQyaDdNMzggMjJoMTAiIHN0cm9rZT0idXJsKCNydGtHcmFkKSIgc3Ryb2tlLXdpZHRoPSIzLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K",
       "author": "caleee",
@@ -300,6 +300,19 @@
         "labels": []
       },
       "versions": [
+        {
+          "version": "0.1.4",
+          "publishTimestamp": 1798870948,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/caleee/dsh-plugins.git",
+            "commit": "829d103cf37f9e832b74fc4642dab03e58f4319a",
+            "path": "packages/dsh-rtk"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-rc.2 <0.5.0"
+          }
+        },
         {
           "version": "0.1.3",
           "publishTimestamp": 1798869223,
