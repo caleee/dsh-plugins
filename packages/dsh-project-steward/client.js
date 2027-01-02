@@ -23,7 +23,7 @@ window.__ModuleLoader__.load({
     const dictionaries = {
       en: {
         title: 'project-steward projects',
-        note: 'Only projects enabled here expose the project_steward / project_plan tools, the bundled skill and resume-context injection. Everything is off by default. Git inclusion of agent files (AGENTS.md, .agents/plans, .agents/skills, .agents/steward.json) is configured per project in .agents/steward.json; existing tracked files stay tracked.',
+        note: 'Only projects enabled here expose the project_steward / project_plan tools, the bundled skill and resume-context injection. Everything is off by default. Git inclusion of agent files (AGENTS.md, .agents/plans, .agents/skills, .agents/knowledge, .agents/steward.json) is configured per project in .agents/steward.json; existing tracked files stay tracked.',
         workspaces: 'Workspaces (check to enable)',
         other: 'Additional enabled directories',
         add: 'Add project directory…',

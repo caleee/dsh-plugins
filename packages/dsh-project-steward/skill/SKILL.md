@@ -48,17 +48,18 @@ user-invocable: true
 
 ### 3. Git 纳入/忽略策略
 
-- `.agents/steward.json` 的 `gitPolicy` 控制五类 agent 文件，默认全部 `local`（不进 Git）：
+- `.agents/steward.json` 的 `gitPolicy` 控制六类治理/agent 文件，默认全部 `local`（不进 Git）：
   - `rootAgents`（根 `AGENTS.md`）
   - `nestedAgents`（关键目录/任意子目录 `AGENTS.md`）
   - `plans`（`.agents/plans/`）
   - `skills`（`.agents/skills/`）
+  - `knowledge`（`.agents/knowledge/`，项目知识库 SQLite）
   - `state`（`.agents/steward.json`）
 - 常规工程文件（`README.md`、`index.md`、`LICENSE`、`VERSION`、`.gitignore`、`.gitattributes`、`.editorconfig` 等）默认由项目正常跟踪；本插件不管理其忽略。
 - **已有追踪状态优先**：初始化时，若某类 agent 文件已被 Git 跟踪，默认策略推导为 `track`；不会因为插件初始化而把它们取消跟踪或加入忽略。
 - 修改某类：`project_steward { action: "set_git_policy", key, value: "local" | "track" }`，然后 `apply confirm=true` 同步 `.gitignore` 受管区块。`track` = 不写该类的忽略规则；`local` = 写忽略规则。`local` 但文件已被跟踪时不会自动 untrack（会报冲突/警告）。
 - **Git 索引处理必须由用户确认**：`apply` 后如果 `gitReconcile.actions` 非空，先向用户展示完整操作清单与影响（`untrack` 会从暂存索引移除但保留本地文件；`track` 会把未跟踪文件加入暂存区），然后询问用户是否处理（可用 `ask_user_question`）。只有用户明确同意后，才能调用 `project_steward { action: "reconcile_git", confirm: true, token: "<gitReconcile.token>" }`；用户拒绝、未回答或要求稍后处理时，不调用 `reconcile_git`，文件与索引保持原样。`token` 缺失/不匹配表示项目状态已变化，必须重新预览并再次确认。也可先用 `action: "reconcile_git"`（不带 confirm）获取最新清单和 token。`reconcile_git` 只执行清单中的 `git rm --cached` / `git add`，从不提交、推送或覆盖工作区文件。
-- 不整目录忽略 `.agents/`：忽略区块按类生成（`**/AGENTS.md` / `!/AGENTS.md` / `/AGENTS.md` / `/.agents/plans/` / `/.agents/skills/` / `.agents/steward.json` 视策略而定）。不要手工拆改受管区块，用插件同步。
+- 不整目录忽略 `.agents/`：忽略区块按类生成（`**/AGENTS.md` / `!/AGENTS.md` / `/AGENTS.md` / `/.agents/plans/` / `/.agents/skills/` / `/.agents/knowledge/` / `.agents/steward.json` 视策略而定）。不要手工拆改受管区块，用插件同步。
 - 不在设置页伪造逐项 Git 开关：项目内配置在 `.agents/steward.json`；工具可以读/写它并同步 `.gitignore`。
 
 ### 4. `.agents/plans` 持久化计划
@@ -74,7 +75,7 @@ user-invocable: true
 - 与 `dsh-repo-guard`：仓库/嵌套仓边界、暂存与快照纪律归它；本插件不替代。
 - 与 `dsh-commit-message`：提交信息规范、提交后推送归它；本插件永不自动提交/推送。
 - 与 `dsh-pipeline`：显式流水线的 align/plan/execute 等与门禁归它；本插件的 plan 文件可作为流水线计划载体（已是 `.agents/plans/` 格式）。
-- 与 `dsh-knowledge`：项目知识库归它；本插件不加载、不依赖它，只把项目非代码文件治理好。
+- 与 `dsh-knowledge`：项目知识库（agent 写入的事实/决策/来源）归它，位于 `.agents/knowledge/`；本插件不读取、不依赖它，只默认把该目录归为 `local` 并按策略忽略。
 - `AGENTS.md`：根文件提供项目级约束；关键目录的 `AGENTS.md` 提供局部规则。DSH 的 agent-instructions 机制原生按项目根到当前工作目录加载 `AGENTS.md` 层级并在文件操作后刷新；插件只负责生成模板与校验文件存在，不重复注入 AGENTS 内容。agent 在修改某目录前应自行读取该目录 `AGENTS.md`。
 - `LICENSE`：插件不生成法律文本；项目需要时由用户选择官方模板并自行添加。
 - `VERSION`：仅在调用 `apply` 时传入 `version` 且文件不存在时创建。

@@ -10,7 +10,7 @@ Project Steward 是 DSH 市场型插件，吸收原 plan-persist 的持久化计
 
 不管：业务/源代码本身、语言依赖与 lockfile、构建产物、构建脚本、`.env*` 值、`.git/` 内部、`LICENSE` 法律文本（只提示由用户选择官方模板）。语言文件系统以各语言官方脚手架与官方文档为准，插件只在项目/新增语言栈等节点提醒并记录。
 
-与其它能力的关系：`dsh-repo-guard` 负责仓库边界/快照/提交纪律；`dsh-commit-message` 负责提交规范与提交后推送；`dsh-pipeline` 负责显式触发的开发流程与门禁；`dsh-knowledge` 负责项目知识库，Project Steward 不加载它。插件不加载外部 skills、不调用第三方插件；仅调用系统 `git` 的只读查询（`rev-parse`、`ls-files`、`check-ignore`，以及只读 `status` 辅助）。
+与其它能力的关系：`dsh-repo-guard` 负责仓库边界/快照/提交纪律；`dsh-commit-message` 负责提交规范与提交后推送；`dsh-pipeline` 负责显式触发的开发流程与门禁；`dsh-knowledge` 负责项目知识库（`.agents/knowledge/`），Project Steward 不读取、不依赖它，只把该目录纳入默认 Git 本地策略。插件不加载外部 skills、不调用第三方插件；仅调用系统 `git` 的只读查询（`rev-parse`、`ls-files`、`check-ignore`，以及只读 `status` 辅助）。
 
 ## 文件布局
 
@@ -48,6 +48,7 @@ Project Steward 是 DSH 市场型插件，吸收原 plan-persist 的持久化计
     "nestedAgents": "local",
     "plans": "local",
     "skills": "local",
+    "knowledge": "local",
     "state": "local"
   },
   "scaffolds": [
@@ -67,7 +68,7 @@ Project Steward 是 DSH 市场型插件，吸收原 plan-persist 的持久化计
 
 - `version` 固定为 `1`。
 - `keyDirs`：相对项目根的关键目录数组；为空/缺省时自动探测。
-- `gitPolicy`：5 个键，取值仅 `local | track`；缺省全 `local`。
+- `gitPolicy`：6 个键，取值仅 `local | track`；缺省全 `local`。
 - `scaffolds`：官方脚手架记录数组，非代码模板。
 - `loadManifest` 在 JSON 无效时抛 `.agents/steward.json 不是有效 JSON：...`；`saveManifest` 归一化后以 2 空格 JSON 写回。
 
@@ -146,7 +147,7 @@ Project Steward 是 DSH 市场型插件，吸收原 plan-persist 的持久化计
 
 ## Git 纳入策略
 
-受管 5 类：`rootAgents`（根 `AGENTS.md`）、`nestedAgents`（任意子目录 `AGENTS.md`）、`plans`（`.agents/plans/`）、`skills`（`.agents/skills/`）、`state`（`.agents/steward.json`）。默认全部 `local`。
+受管 6 类：`rootAgents`（根 `AGENTS.md`）、`nestedAgents`（任意子目录 `AGENTS.md`）、`plans`（`.agents/plans/`）、`skills`（`.agents/skills/`）、`knowledge`（`.agents/knowledge/`，由 `dsh-knowledge` 使用的项目 SQLite 知识库）、`state`（`.agents/steward.json`）。默认全部 `local`；`knowledge=local` 时整目录忽略，`track` 时不生成该规则。
 
 ### 默认推导（已有项目）
 
@@ -165,8 +166,8 @@ manifest 不存在（或首次读取）时，`effectiveManifest` 用只读 `git 
 `buildGitIgnoreRules(policy)` 按策略生成：
 
 - `nestedAgents=local` → `**/AGENTS.md`；若此时 `rootAgents=track`，追加 `!/AGENTS.md`；`rootAgents=local` → `/AGENTS.md`；两者 track → 不生成 AGENTS 规则。
-- `plans=local` → `/.agents/plans/`；`skills=local` → `/.agents/skills/`；`state=local` → `/.agents/steward.json`；为 `track` 的不生成该规则。
-- **不整目录忽略 `.agents/`**，避免白名单 `!` 难以维护；`.agents/steward.json`、plans、skills 独立控制。
+- `plans=local` → `/.agents/plans/`；`skills=local` → `/.agents/skills/`；`knowledge=local` → `/.agents/knowledge/`；`state=local` → `/.agents/steward.json`；为 `track` 的不生成该规则。
+- **不整目录忽略 `.agents/`**，避免白名单 `!` 难以维护；`.agents/steward.json`、plans、skills、knowledge 独立控制。
 
 `mergeGitIgnoreBlock(existing, rules)`：若存在受管区块（起止标记），替换区块内内容；否则在文件末尾追加区块（保留其他规则原样）。`.gitignore` 本身作为常规工程文件由项目正常跟踪。
 
@@ -175,7 +176,7 @@ manifest 不存在（或首次读取）时，`effectiveManifest` 用只读 `git 
 - 策略 `local` 但文件已 tracked：`check` 报 `TRACKED_WHILE_LOCAL`；`apply` 在 `gitReconcile` 中列出 `untrack` 操作并等待用户确认，**不静默执行**。用户明确同意后，agent 调 `reconcile_git` 执行 `git rm --cached <path>`（保留本地文件）。
 - 策略 `track` 但被忽略：`check` 报 `IGNORED_WHILE_TRACK`；`apply` 同步 `.gitignore` 移除忽略规则后，该类未跟踪且可见的文件会进入 `gitReconcile` 的 `track` 清单；同类但已 tracked 的文件不产生 `track` 操作；其他忽略来源仍由 `check` 提示。
 - `apply` 只同步受管区块，并检测、返回待确认清单；**不执行任何 git 写操作**（不 add/rm --cached/commit/push）。真正的索引写操作只在 `reconcile_git` 的 `confirm:true` 且 token 匹配时发生，且必须先由 agent 向用户展示操作清单并取得明确同意；用户拒绝/未回答/稍后处理时不调用。`token` 变化说明项目状态在确认前已变化，必须重新预览、重新确认。
-- 常规 `README.md`、目录 `index.md`、`.gitignore` 等不在 agent-only 5 类中，不受忽略策略影响。
+- 常规 `README.md`、目录 `index.md`、`.gitignore` 等不在 agent-only 6 类（含 `knowledge`）中，不受忽略策略影响。
 - 设置页只启用项目，不提供逐项 Git 开关（避免 UI 与 manifest 两个真源）；Git 策略在 manifest 配置，然后 `apply`。
 - 设置页对被父目录条目覆盖的工作区行显示父条目并禁用 checkbox（避免取消子项误删父配置）；取消勾选与移除按钮只删除精确条目，不会删除祖先条目。
 
@@ -251,7 +252,7 @@ DSH 的 agent-instructions 机制原生按项目根到当前工作目录加载 `
 - `apply` 返回的 `created`/`changed` 列出实际变化；除 `.agents/steward.json` 每次都会重写并列入 `changed` 外，重复 `apply` 不产生其他文件变化（幂等；已有文档不覆盖，受管 `.gitignore` 区块内容稳定）。
 - 所有外部 `git` 调用来自 `createGitRunner`（包装 `execFile`，可注入测试替身），有超时和错误捕获，永不把 runner 异常抛出；`git` 缺失时 `git` 状态字段保守为 false/null（不崩溃）。
 - 插件不自动 commit/push；`push/tag/Release` 由用户决定。设置页只写 `enabledProjects`，不改 profile 文件内容，不要求手工编辑 profile。
-- 局限：keyDirs 仅自动探测根的直接子目录；多语言 monorepo 的嵌套包按直接目录识别（更深层走记录），Git 策略按 5 类粗粒度控制、不支持任意路径级规则；计划文件为 Markdown，无步骤级 schema 校验；官方脚手架记录是审计提示，不能证明命令确实按其执行。
+- 局限：keyDirs 仅自动探测根的直接子目录；多语言 monorepo 的嵌套包按直接目录识别（更深层走记录），Git 策略按 6 类粗粒度控制、不支持任意路径级规则；计划文件为 Markdown，无步骤级 schema 校验；官方脚手架记录是审计提示，不能证明命令确实按其执行。
 
 ## 测试
 

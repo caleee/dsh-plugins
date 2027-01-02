@@ -58,7 +58,7 @@ dsh --profile <profile> --dump-config
 - 根：`AGENTS.md`、`README.md`（必填，缺失时 `check` 报 error）。
 - 每个 keyDir：`README.md`、`AGENTS.md`、`index.md`。`keyDirs` 未配置时自动探测项目根的直接非隐藏子目录（排除 `.git`/`.agents`/`node_modules`/`dist`/`build`/`out`/`coverage`/`target`/`vendor`/`venv`/`__pycache__` 等）；`check` 要求三件套文件都存在，但生成的 AGENTS 允许只写「无局部规则则继承上级」。
 - `.agents/plans/index.md`、计划文件（`NN-slug.md` 或显式 `business` 下的 `<business>/NN-slug.md`）。
-- `.agents/steward.json`（本插件机器状态）、`.agents/skills/`（可选的 DSH 项目 skill 目录，`apply` 创建 `.gitkeep`）。
+- `.agents/steward.json`（本插件机器状态）、`.agents/skills/`（可选的 DSH 项目 skill 目录，`apply` 创建 `.gitkeep`）；`.agents/knowledge/`（可选的项目知识库目录，由 `dsh-knowledge` 创建，Project Steward 只按 Git 策略忽略它，默认 `local`）。
 - `.gitignore` 的 Project Steward 受管区块、`.gitattributes`、`.editorconfig`；`VERSION` 仅在 `apply` 传入 `version` 且文件不存在时创建。
 - **不生成** `LICENSE` 法律文本（只提示由用户选择官方模板）、不管理代码模板、不碰 `.git/` 内部与 `.env*` 值。
 
@@ -70,7 +70,7 @@ dsh --profile <profile> --dump-config
 
 ### Git 纳入/忽略策略
 
-`.agents/steward.json.gitPolicy` 控制 5 类 agent 文件，默认全部 `local`：
+`.agents/steward.json.gitPolicy` 控制 6 类治理/agent 文件，默认全部 `local`：
 
 | key | 范围 | 默认 |
 |---|---|---|
@@ -78,10 +78,11 @@ dsh --profile <profile> --dump-config
 | `nestedAgents` | 任意子目录 `AGENTS.md` | `local` |
 | `plans` | `.agents/plans/` | `local` |
 | `skills` | `.agents/skills/` | `local` |
+| `knowledge` | `.agents/knowledge/`（项目知识库 SQLite） | `local` |
 | `state` | `.agents/steward.json` | `local` |
 
 - **已跟踪优先**：`.agents/steward.json` 不存在时，初始化按 `git ls-files` 推导——某类 agent 文件已有被跟踪的，对应默认改为 `track`；新项目默认 `local`。
-- `local` → 向 `.gitignore` 的受管区块（`# >>> project-steward >>>` … `# <<< project-steward <<<`）写入该类忽略规则；`track` → 该类不写忽略规则。规则按类生成（`**/AGENTS.md`、`/AGENTS.md`、`!/AGENTS.md` 视根/嵌套组合而定、`/.agents/plans/`、`/.agents/skills/`、`/.agents/steward.json`），**不整目录忽略 `.agents/`**。
+- `local` → 向 `.gitignore` 的受管区块（`# >>> project-steward >>>` … `# <<< project-steward <<<`）写入该类忽略规则；`track` → 该类不写忽略规则。规则按类生成（`**/AGENTS.md`、`/AGENTS.md`、`!/AGENTS.md` 视根/嵌套组合而定、`/.agents/plans/`、`/.agents/skills/`、`/.agents/knowledge/`、`/.agents/steward.json`），**不整目录忽略 `.agents/`**。
 - 常规工程文件（`README.md`、目录 `index.md`、`.gitignore` 等）默认由项目正常跟踪；插件不管理其忽略。
 - 修改某类：`project_steward { action: "set_git_policy", key, value: "local" | "track" }` 先写 manifest，再 `apply confirm=true` 同步 `.gitignore`。
 - **检测后由用户确认：`apply` 不静默 untrack/track**。策略为 `local` 但文件仍被跟踪时，`check` 报 `TRACKED_WHILE_LOCAL`，`apply` 在 `gitReconcile` 中列出该类文件的 `untrack` 操作；策略为 `track` 且文件处于未跟踪可见状态时，`apply` 列出 `track` 操作。用户明确同意后由 agent 调 `reconcile_git`（`untrack` 用 `git rm --cached` 保留工作区文件；`track` 用 `git add`）。策略为 `track` 却被忽略时报 `IGNORED_WHILE_TRACK`。
@@ -122,7 +123,7 @@ DSH 的 agent-instructions 机制原生按项目根到当前工作目录加载 `
 - **`dsh-repo-guard`**：仓库/嵌套仓边界、外部仓只读、快照与提交纪律；本插件不替代也不调用它。
 - **`dsh-commit-message`**：提交信息规范与提交后自动推送；本插件永不自动提交/推送，只在用户确认 `gitReconcile` 后处理 `git add` / `git rm --cached` 索引操作。
 - **`dsh-pipeline`**：显式触发的 align/plan/execute 等流程与门禁；本插件的计划文件可作为流水线计划载体（`.agents/plans/NN-slug.md` 格式）。
-- **`dsh-knowledge`**：项目知识库归它；本插件不加载、不依赖它，只治理项目非代码文件。
+- **`dsh-knowledge`**：项目知识库（agent 写入的事实/决策/来源）归它，存储在 `.agents/knowledge/`；本插件只按 Git 策略默认把该目录视为项目本机文件（`knowledge=local`），不读取、不依赖它。
 - 不改 skills 仓，不引用第三方插件，不加载外部 skills；内置 `skill/SKILL.md` 走 bundled skill provider。
 
 ## 开发

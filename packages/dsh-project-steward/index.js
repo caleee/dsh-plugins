@@ -143,7 +143,7 @@ function makeProjectStewardTool(ctx, getConfig, runner) {
       version: { type: 'string', description: 'apply：可创建 VERSION 文件；record_scaffold：工具/脚手架版本（可选）' },
       notes: { type: 'string', description: 'record_scaffold：补充说明（可选）' },
       targetRoot: { type: 'string', description: 'record_scaffold：该脚手架所在的项目内相对目录（默认 "."）' },
-      key: { type: 'string', description: 'set_git_policy：rootAgents | nestedAgents | plans | skills | state' },
+      key: { type: 'string', description: 'set_git_policy：rootAgents | nestedAgents | plans | skills | knowledge | state' },
       value: { type: 'string', description: 'set_git_policy：local | track' },
     },
     host: 'independent',

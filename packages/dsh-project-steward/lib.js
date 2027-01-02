@@ -23,16 +23,18 @@ export const MANIFEST_REL = '.agents/steward.json'
 export const PLANS_REL = '.agents/plans'
 export const PLANS_INDEX_REL = '.agents/plans/index.md'
 export const SKILLS_REL = '.agents/skills'
+export const KNOWLEDGE_REL = '.agents/knowledge'
 export const ARCHIVED_REL = '.agents/plans/archived'
 export const GITIGNORE_BEGIN = '# >>> project-steward >>>'
 export const GITIGNORE_END = '# <<< project-steward <<<'
-export const GIT_POLICY_KEYS = Object.freeze(['rootAgents', 'nestedAgents', 'plans', 'skills', 'state'])
+export const GIT_POLICY_KEYS = Object.freeze(['rootAgents', 'nestedAgents', 'plans', 'skills', 'knowledge', 'state'])
 export const GIT_POLICY_VALUES = Object.freeze(['local', 'track'])
 export const DEFAULT_GIT_POLICY = Object.freeze({
   rootAgents: 'local',
   nestedAgents: 'local',
   plans: 'local',
   skills: 'local',
+  knowledge: 'local',
   state: 'local',
 })
 export const STATUSES = Object.freeze(['待办', '进行中', '已完成', '已归档', '已废弃'])
@@ -277,6 +279,7 @@ export async function defaultGitPolicyFor(root, runner) {
   if (has((p) => p !== 'AGENTS.md' && p.endsWith('/AGENTS.md'))) policy.nestedAgents = 'track'
   if (has((p) => p.startsWith(`${PLANS_REL}/`))) policy.plans = 'track'
   if (has((p) => p.startsWith(`${SKILLS_REL}/`))) policy.skills = 'track'
+  if (has((p) => p.startsWith(`${KNOWLEDGE_REL}/`))) policy.knowledge = 'track'
   if (has((p) => p === MANIFEST_REL)) policy.state = 'track'
   return policy
 }
@@ -436,6 +439,7 @@ export function buildGitIgnoreRules(policyRaw) {
   if (policy.rootAgents === 'local') lines.push('/AGENTS.md')
   if (policy.plans === 'local') lines.push('/.agents/plans/')
   if (policy.skills === 'local') lines.push('/.agents/skills/')
+  if (policy.knowledge === 'local') lines.push('/.agents/knowledge/')
   if (policy.state === 'local') lines.push('/.agents/steward.json')
   return lines
 }
@@ -481,12 +485,13 @@ export async function gitStatus(root, relPath, runner) {
 }
 
 function groupTracked(tracked) {
-  const groups = { rootAgents: [], nestedAgents: [], plans: [], skills: [], state: [] }
+  const groups = { rootAgents: [], nestedAgents: [], plans: [], skills: [], knowledge: [], state: [] }
   for (const p of tracked ?? []) {
     if (p === 'AGENTS.md') groups.rootAgents.push(p)
     else if (p.endsWith('/AGENTS.md')) groups.nestedAgents.push(p)
     if (p.startsWith(`${PLANS_REL}/`)) groups.plans.push(p)
     if (p.startsWith(`${SKILLS_REL}/`)) groups.skills.push(p)
+    if (p.startsWith(`${KNOWLEDGE_REL}/`)) groups.knowledge.push(p)
     if (p === MANIFEST_REL) groups.state.push(p)
   }
   return groups
@@ -513,6 +518,7 @@ export async function gitPolicyConflicts(root, manifest, runner) {
     nestedAgents: keyDirs.map((dir) => `${dir}/AGENTS.md`),
     plans: [PLANS_INDEX_REL],
     skills: [`${SKILLS_REL}/.gitkeep`],
+    knowledge: [`${KNOWLEDGE_REL}/knowledge.db`],
     state: [MANIFEST_REL],
   }
   for (const key of GIT_POLICY_KEYS) {
@@ -1225,7 +1231,7 @@ export function formatInspect(inspect) {
     `文档：${inspect.docs?.present ?? 0}/${inspect.docs?.total ?? 0} 完整${inspect.docs?.missing?.length ? `；缺失：${inspect.docs.missing.map((m) => m.rel).join('、')}` : ''}`,
     `Git 策略：${Object.entries(inspect.gitPolicy ?? {}).map(([k, v]) => `${k}=${v}`).join('、')}`,
     `Git 受管区块：${inspect.gitignore?.hasManagedBlock ? '存在' : '缺失'}；${inspect.gitignore?.consistent ? '与策略一致' : '与策略不一致/未创建'}`,
-    `已跟踪：rootAgents=${inspect.tracked?.rootAgents?.length ?? 0} nestedAgents=${inspect.tracked?.nestedAgents?.length ?? 0} plans=${inspect.tracked?.plans?.length ?? 0} skills=${inspect.tracked?.skills?.length ?? 0} state=${inspect.tracked?.state?.length ?? 0}`,
+    `已跟踪：rootAgents=${inspect.tracked?.rootAgents?.length ?? 0} nestedAgents=${inspect.tracked?.nestedAgents?.length ?? 0} plans=${inspect.tracked?.plans?.length ?? 0} skills=${inspect.tracked?.skills?.length ?? 0} knowledge=${inspect.tracked?.knowledge?.length ?? 0} state=${inspect.tracked?.state?.length ?? 0}`,
     `逐项 Git 状态：${formatInspectItems(inspect.items)}`,
     `检测到语言栈：${inspect.stacks?.length ? inspect.stacks.map((s) => `${s.stack}（${s.roots.join(', ')}）`).join('；') : '（无）'}`,
     `缺失脚手架记录：${inspect.missingScaffoldRecords?.length ? inspect.missingScaffoldRecords.map((s) => `${s.stack}（${s.roots.join(', ')}）`).join('；') : '（无）'}`,
