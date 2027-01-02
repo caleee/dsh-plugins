@@ -1,0 +1,79 @@
+{
+  "name": "@caleee/dsh-sync",
+  "version": "0.0.0",
+  "description": "Sync a DSH workspace's configuration across Git, SSH, local bundles and LAN peers.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "caleee",
+  "icon": "./icon.svg",
+  "contributors": [
+    "caleee"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "sync",
+    "backup",
+    "config",
+    "git",
+    "ssh",
+    "lan"
+  ],
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib.js",
+    "adapters.js",
+    "cordis.patch.yml",
+    "locale",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": ">=3.21.0 <4"
+  },
+  "devDependencies": {
+    "@deepseek-ai/schemastery": "3.21.0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-gateway",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/caleee/dsh-plugins.git",
+    "directory": "packages/dsh-sync"
+  },
+  "homepage": "https://github.com/caleee/dsh-plugins/tree/main/packages/dsh-sync#readme",
+  "bugs": {
+    "url": "https://github.com/caleee/dsh-plugins/issues"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH 配置同步 — Git / SSH / 局域网 / 导入导出",
+    "description": "把 DSH 配置同步到你自己控制的私有位置：Git 仓库（HTTPS 令牌或 SSH，经系统 git）、通用 SSH 文件通道（远端只需 OpenSSH，经系统 ssh，无需 git）、同一局域网内用一次性配对码直连（自动发现或手动 IP:端口，无公网服务端），以及本地导出同步包在新环境导入。同步 settings.yaml、AGENTS.md、skills 与所选 profile 的 package.json / cordis.patch.yml / pnpm-workspace.yaml；可选白名单凭据引用与记录（始终客户端口令加密，scrypt + AES-256-GCM），可整包加密；配置中检测到明文密钥时拒绝未加密同步。文件级三方合并、冲突保留双方并按时间最新推荐；设备绑定登录态、会话与插件运行数据永不同步。提供设置卡片与同步页。",
+    "detail": "docs/DETAIL.md"
+  }
+}

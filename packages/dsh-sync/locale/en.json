@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "DSH Config Sync — Git / SSH / LAN / Export & Import",
+    "description": "Sync your DSH configuration to storage you control: a private Git repository (HTTPS token or SSH, via the system git), a generic SSH file channel (remote needs only OpenSSH and sh, via the system ssh, no git required), direct LAN sync with a one-time pairing code (auto-discovery or manual IP:port, no public server), and offline export/import bundles for new environments. Syncs settings.yaml, AGENTS.md, skills and the selected profiles' package.json / cordis.patch.yml / pnpm-workspace.yaml; optionally allowlisted credential refs and records (always client-side encrypted with a passphrase, scrypt + AES-256-GCM), with optional whole-bundle encryption; refuses unencrypted sync when plaintext secrets are detected in config. File-level three-way merge keeps both sides on conflict and recommends the newest by mtime; device-bound login state, sessions and plugin runtime data are never synced. Ships a settings card and a sync page.",
+    "detail": "docs/DETAIL.md"
+  }
+}
