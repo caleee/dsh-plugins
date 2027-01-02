@@ -86,7 +86,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 test('Config schema validates, normalizeConfig sanitizes', () => {
   const cfg = new Config({ gitEnabled: true, profiles: ['desktop'] })
-  assert.equal(cfg.gitEnabled, true)
+  assert.equal(cfg.gitEnabled.get(), true)
   const normalized = normalizeConfig(cfg)
   assert.equal(normalized.gitEnabled, true)
   assert.deepEqual(normalized.profiles, ['desktop'])
@@ -117,11 +117,24 @@ test('apply registers the Host service and status is readable', async (t) => {
   assert.ok(service)
   assert.equal(service.typertRemote.namespace, REMOTE_SERVICE)
   assert.equal(service.typertRemote.service, service)
-  assert.equal(service[REMOTE_MARKER].methods.length, 16)
-  assert.ok(service[REMOTE_MARKER].methods.every((m) => m.invocation.kind === 'direct'))
+  // The API gateway discovers Remote methods on the Service prototype, not
+  // on an individual instance.
+  assert.equal(Object.getOwnPropertyDescriptor(service, REMOTE_MARKER), undefined)
+  const marker = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(service), REMOTE_MARKER)
+  assert.ok(marker)
+  assert.equal(marker.value.methods.length, 16)
+  assert.ok(marker.value.methods.every((m) => m.invocation.kind === 'direct'))
   const missing = ok(await service.syncNow({ channel: 'local' }))
   assert.equal(missing.results[0].ok, false)
   assert.equal(missing.results[0].error.code, 'unsupported-channel')
+})
+
+test('every exposed Config field is volatile so the settings form can render it', () => {
+  const keys = Object.keys(Config.dict)
+  assert.ok(keys.length >= 23)
+  for (const key of keys) {
+    assert.equal(Config.dict[key].meta?.volatile, true, `${key} must be volatile`)
+  }
 })
 
 test('export/import transfers whitelisted config and optional encrypted credentials', async (t) => {

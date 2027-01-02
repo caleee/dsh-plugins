@@ -37,7 +37,7 @@ test('client module registers the expected plugin descriptor', () => {
   assert.ok(plugin.__internal.dictionaries.zh && plugin.__internal.dictionaries.en)
 })
 
-test('descriptorsFor declares 16 direct src-json remotes with the right parameters', () => {
+test('descriptorsFor declares 16 direct strict-coded remotes with the right parameters', () => {
   const descriptors = descriptorsFor()
   assert.equal(descriptors.length, 16)
   const zeroArg = ['status', 'probeChannels', 'lock', 'generateLanCode', 'lanPeers', 'unpairLan', 'clearGitToken']
@@ -46,11 +46,20 @@ test('descriptorsFor declares 16 direct src-json remotes with the right paramete
     assert.equal(d.service, 'dshSync')
     assert.equal(d.namespace, 'dshSync')
     assert.deepEqual(d.invocation, { kind: 'direct' })
-    assert.deepEqual(d.result, { mode: 'src-json' })
+    assert.equal(d.result.mode, 'strict')
+    assert.match(d.result.typeSymbol, /^@caleee\/dsh-sync#dshSync/)
+    assert.equal(typeof d.result.create, 'function')
+    assert.deepEqual(d.result.create().parse({ ok: true }), { ok: true })
     if (zeroArg.includes(d.method)) {
       assert.deepEqual(d.parameters, [])
     } else {
-      assert.deepEqual(d.parameters, [{ name: 'input', wire: 'input', source: 'json', codec: { mode: 'src-json' } }])
+      const [parameter] = d.parameters
+      assert.equal(parameter.name, 'input')
+      assert.equal(parameter.wire, 'input')
+      assert.equal(parameter.source, 'json')
+      assert.equal(parameter.codec.mode, 'strict')
+      assert.equal(typeof parameter.codec.create, 'function')
+      assert.deepEqual(parameter.codec.create().parse({ channel: 'local' }), { channel: 'local' })
     }
   }
   assert.deepEqual(descriptors.map((d) => d.method), [

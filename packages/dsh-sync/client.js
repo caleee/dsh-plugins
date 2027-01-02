@@ -31,6 +31,15 @@ window.__ModuleLoader__.load({
     ])
 
     function descriptorsFor() {
+      // The browser bundle is shipped as plain JS, so it carries hand-written
+      // strict codecs instead of generated Zod schemas. The gateway only
+      // requires the strict shape for mounted contributions; invocation sends
+      // the argument object as-is and decodes the unary result as-is.
+      const codec = (method, part) => ({
+        mode: 'strict',
+        typeSymbol: `${ID}#${REMOTE_NAMESPACE}/${method}:${part}`,
+        create: () => ({ parse: (value) => value }),
+      })
       return METHODS.map((method) => ({
         id: `${ID}#${REMOTE_NAMESPACE}/${method}`,
         service: REMOTE_NAMESPACE,
@@ -38,9 +47,9 @@ window.__ModuleLoader__.load({
         method,
         invocation: { kind: 'direct' },
         parameters: WITH_INPUT.has(method)
-          ? [{ name: 'input', wire: 'input', source: 'json', codec: { mode: 'src-json' } }]
+          ? [{ name: 'input', wire: 'input', source: 'json', codec: codec(method, 'input') }]
           : [],
-        result: { mode: 'src-json' },
+        result: codec(method, 'result'),
       }))
     }
 

@@ -33,12 +33,14 @@ dsh plugin --profile <profile> add link:"$PWD/packages/dsh-sync"
 dsh plugin --profile <profile> remove @caleee/dsh-sync
 ```
 
-> 本包当前为 `0.0.0` 开发版，尚未发布（无 tag / GitHub Release / 市场条目）。
+发布记录、版本与下载见本仓库 CHANGELOG、GitHub Releases 与 DSH 插件市场。
 
 ## 界面
 
 - **Plugins → DSH 配置同步**：设置卡片，编辑本插件配置（基础、凭据、Git、SSH、局域网、导出目录）。实际写入 profile 的 `cordis.patch.yml`（例如 `- id: dsh-sync`、`name: '@caleee/dsh-sync'`、`config: { ... }`）。
 - **Settings → 配置同步**：状态（分区、设备 ID、口令是否解锁、通道最近同步、冲突数、待应用凭据、局域网托管/配对）、立即同步、检测通道、口令解锁/锁定、应用随包凭据、导出、导入、冲突逐个处理、Git 令牌设置/清除、局域网配对码/发现设备/手动配对/取消配对。
+
+配置项保存后热更新：自动同步开关/间隔、通道开关与局域网托管等从下一轮检查起按新值生效，无需重启 Host。`profiles` 的变更需要重新加载或重启 DSH，以重建本地文件监听与自动同步范围。
 
 所有通道默认关闭；未配置的通道不参与同步。
 

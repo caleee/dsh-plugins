@@ -12,6 +12,8 @@
 
 打包通过 `exports` 暴露 `.`、`./client`、`./package.json`、`./locale/*.json`、`./icon`；`dsh.client.inject` 注入 `@deepseek-ai/dsh-api-gateway`、`@deepseek-ai/dsh-client-locale`、`@deepseek-ai/dsh-client-ui-plugin-manager`、`@deepseek-ai/dsh-client-ui-settings`。除 `@deepseek-ai/schemastery`（peer）外无 npm 依赖；仅按需调用系统 `git` 与 `ssh`。
 
+界面接线：Host `Config` 的 23 个字段均为 volatile，DSH 才能把它们渲染为插件设置表单；引擎每轮用 `cfgNow()` 读取最新值，因此自动同步与通道/LAN 托管热生效，`profiles` 的 watcher 在启动时注册，改动后需重载插件。Remote 方法标记必须定义在 `SyncService.prototype` 上、`typertRemote` 绑定定义在实例上，网关才能发现 16 个方法；浏览器侧 `client.js` 手工声明带 `mode:'strict'`、`typeSymbol`、`create()` 的参数/结果 codec，声明对象在远端调用时原样传递、结果原样返回。
+
 ## 2. 同步范围
 
 ### 2.1 白名单

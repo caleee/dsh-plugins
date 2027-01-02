@@ -49,30 +49,30 @@ export const DEFAULTS = {
 }
 
 export const Config = Schema.object({
-  profiles: Schema.array(Schema.string()).default(['desktop']).description('要同步的 profile 名称列表'),
-  credentialsEnabled: Schema.boolean().default(false).description('同步用户显式列入白名单的凭据（需要先解锁同步口令）'),
-  credentialRefs: Schema.array(Schema.string()).default([]).description('要导出的凭据引用名列表（如 MAGPIE_GATEWAY_KEY）'),
-  credentialRecords: Schema.array(Schema.string()).default([]).description('要导出的凭据记录键列表（设备绑定记录永不导出）'),
-  encryptConfig: Schema.boolean().default(false).description('整包加密配置（默认只单独加密凭据）'),
-  autoSync: Schema.boolean().default(false).description('启用定时自动同步'),
-  autoSyncIntervalSec: Schema.natural().min(1).default(30).description('自动同步间隔（秒）'),
-  localIntervalSec: Schema.natural().min(1).default(30).description('兼容保留：本地变更检查间隔（秒）'),
-  gitEnabled: Schema.boolean().default(false).description('启用私有 Git 仓库通道'),
-  gitRemoteUrl: Schema.string().default('').description('Git 远端地址（HTTPS 或 SSH）'),
-  gitBranch: Schema.string().default('dsh-sync').description('Git 专用分支（默认 dsh-sync，避免写入主分支）'),
-  gitAuth: Schema.union(['auto', 'token', 'ssh', 'none']).default('auto').description('Git 认证方式'),
-  gitIdentityFile: Schema.string().default('').description('Git SSH 私钥文件（可选）'),
-  sshEnabled: Schema.boolean().default(false).description('启用通用 SSH 文件通道'),
-  sshTarget: Schema.string().default('').description('SSH 目标：user@host 或 ~/.ssh/config 别名'),
-  sshRemoteDir: Schema.string().default('~/.dsh-sync').description('SSH 远端存储目录'),
-  sshIdentityFile: Schema.string().default('').description('SSH 私钥文件（可选）'),
-  sshPort: Schema.natural().min(1).max(65535).default(22).description('SSH 端口'),
-  lanEnabled: Schema.boolean().default(false).description('本机作为局域网共享源托管同步数据'),
-  lanPort: Schema.natural().min(0).max(65535).default(53821).description('局域网 HTTP 端口'),
-  lanDiscoveryPort: Schema.natural().min(0).max(65535).default(53822).description('局域网 UDP 发现端口'),
-  lanName: Schema.string().default('').description('局域网显示名（留空用主机名）'),
-  exportDir: Schema.string().default('').description('本地导出目录（留空用 <DSH_HOME>/dsh-sync/exports）'),
-  workspaceId: Schema.string().default('').description('未登录时的共享工作区标识；多台设备填相同值以共享分区（留空则使用本机随机 ID）'),
+  profiles: Schema.array(Schema.string()).default(['desktop']).volatile().description('要同步的 profile 名称列表'),
+  credentialsEnabled: Schema.boolean().default(false).volatile().description('同步用户显式列入白名单的凭据（需要先解锁同步口令）'),
+  credentialRefs: Schema.array(Schema.string()).default([]).volatile().description('要导出的凭据引用名列表（如 MAGPIE_GATEWAY_KEY）'),
+  credentialRecords: Schema.array(Schema.string()).default([]).volatile().description('要导出的凭据记录键列表（设备绑定记录永不导出）'),
+  encryptConfig: Schema.boolean().default(false).volatile().description('整包加密配置（默认只单独加密凭据）'),
+  autoSync: Schema.boolean().default(false).volatile().description('启用定时自动同步'),
+  autoSyncIntervalSec: Schema.natural().min(1).default(30).volatile().description('自动同步间隔（秒）'),
+  localIntervalSec: Schema.natural().min(1).default(30).volatile().description('兼容保留：本地变更检查间隔（秒）'),
+  gitEnabled: Schema.boolean().default(false).volatile().description('启用私有 Git 仓库通道'),
+  gitRemoteUrl: Schema.string().default('').volatile().description('Git 远端地址（HTTPS 或 SSH）'),
+  gitBranch: Schema.string().default('dsh-sync').volatile().description('Git 专用分支（默认 dsh-sync，避免写入主分支）'),
+  gitAuth: Schema.union(['auto', 'token', 'ssh', 'none']).default('auto').volatile().description('Git 认证方式'),
+  gitIdentityFile: Schema.string().default('').volatile().description('Git SSH 私钥文件（可选）'),
+  sshEnabled: Schema.boolean().default(false).volatile().description('启用通用 SSH 文件通道'),
+  sshTarget: Schema.string().default('').volatile().description('SSH 目标：user@host 或 ~/.ssh/config 别名'),
+  sshRemoteDir: Schema.string().default('~/.dsh-sync').volatile().description('SSH 远端存储目录'),
+  sshIdentityFile: Schema.string().default('').volatile().description('SSH 私钥文件（可选）'),
+  sshPort: Schema.natural().min(1).max(65535).default(22).volatile().description('SSH 端口'),
+  lanEnabled: Schema.boolean().default(false).volatile().description('本机作为局域网共享源托管同步数据'),
+  lanPort: Schema.natural().min(0).max(65535).default(53821).volatile().description('局域网 HTTP 端口'),
+  lanDiscoveryPort: Schema.natural().min(0).max(65535).default(53822).volatile().description('局域网 UDP 发现端口'),
+  lanName: Schema.string().default('').volatile().description('局域网显示名（留空用主机名）'),
+  exportDir: Schema.string().default('').volatile().description('本地导出目录（留空用 <DSH_HOME>/dsh-sync/exports）'),
+  workspaceId: Schema.string().default('').volatile().description('未登录时的共享工作区标识；多台设备填相同值以共享分区（留空则使用本机随机 ID）'),
 })
 
 function valueOf(raw, fallback) {
@@ -1286,13 +1286,16 @@ export class SyncService {
   setGitToken(input) { return settle(() => this.api.setGitToken(input ?? {})) }
 }
 
+// The gateway discovers Remote methods on the service prototype (the same
+// shape the official typert decorator emits), not on a single instance.
+Object.defineProperty(SyncService.prototype, REMOTE_MARKER, {
+  value: { version: 1, methods: METHODS.map((method) => ({ method, invocation: { kind: 'direct' } })) },
+  enumerable: false, configurable: true, writable: false,
+})
+
 export function apply(ctx, config = {}, options = {}) {
   const engine = createSyncEngine({ ctx, config, options })
   const service = new SyncService(engine)
-  Object.defineProperty(service, REMOTE_MARKER, {
-    value: { version: 1, methods: METHODS.map((method) => ({ method, invocation: { kind: 'direct' } })) },
-    enumerable: false, configurable: true, writable: false,
-  })
   Object.defineProperty(service, 'typertRemote', {
     value: { service, serviceKey: REMOTE_SERVICE, namespace: REMOTE_SERVICE },
     enumerable: false, configurable: true, writable: false,
