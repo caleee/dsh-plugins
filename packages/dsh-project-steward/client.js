@@ -35,6 +35,7 @@ window.__ModuleLoader__.load({
         saving: 'Saving…',
         saved: 'Saved',
         already: 'That directory (or an ancestor) is already enabled.',
+        coveredBy: 'Enabled by the parent directory entry:',
         saveFailed: 'Save failed. Please retry.',
         pickFailed: 'Could not open the directory picker. Please retry.',
       },
@@ -52,6 +53,7 @@ window.__ModuleLoader__.load({
         saving: '保存中…',
         saved: '已保存',
         already: '该目录（或其祖先目录）已经启用。',
+        coveredBy: '由上层目录条目启用：',
         saveFailed: '保存失败，请重试。',
         pickFailed: '无法打开目录选择器，请重试。',
       },
@@ -117,9 +119,17 @@ window.__ModuleLoader__.load({
       return t.startsWith(b.endsWith('/') || b.endsWith('\\') ? b : `${b}/`) || t.startsWith(`${b}\\`)
     }
 
-    function hasCoveringEntry(list, path) {
+    function coveringEntry(list, path) {
       const p = normalizeEntry(path)
-      return !!p && list.some((entry) => isWithin(entry, p))
+      if (!p) return ''
+      const exact = list.find((entry) => normalizeEntry(entry) === p)
+      if (exact) return normalizeEntry(exact)
+      const covering = list.find((entry) => isWithin(entry, p))
+      return covering ? normalizeEntry(covering) : ''
+    }
+
+    function hasCoveringEntry(list, path) {
+      return Boolean(coveringEntry(list, path))
     }
 
     function withRepoAdded(list, path) {
@@ -131,7 +141,7 @@ window.__ModuleLoader__.load({
     function withRepoRemoved(list, path) {
       const p = normalizeEntry(path)
       if (!p) return list
-      return list.filter((entry) => !isWithin(entry, p))
+      return list.filter((entry) => normalizeEntry(entry) !== p)
     }
 
     function Settings({ view, useSettings, useWorkspaces, pick, save, t }) {
@@ -202,24 +212,28 @@ window.__ModuleLoader__.load({
 
       const workspaceRows = items.map((item) => {
         const path = normalizeEntry(item?.path)
-        const checked = hasCoveringEntry(projects, path)
+        const covering = coveringEntry(projects, path)
+        const checked = Boolean(covering)
+        const coveredByParent = checked && covering !== path
         const label = item?.title || path || item?.workspaceId || ''
         const toggle = () => {
-          if (!canEdit || !path) return
+          if (!canEdit || !path || coveredByParent) return
           commit(checked ? withRepoRemoved(projects, path) : withRepoAdded(projects, path))
         }
-        const disabled = !canEdit || !path
+        const disabled = !canEdit || !path || coveredByParent
         return h('label', { key: `ws:${item?.workspaceId ?? path}`, style: { ...styles.row, ...(disabled ? styles.disabled : {}) } },
           h('input', {
             type: 'checkbox',
             checked,
             disabled,
             style: styles.checkbox,
+            title: coveredByParent ? `${t('coveredBy')} ${covering}` : undefined,
             onChange: toggle,
           }),
           h('span', { style: styles.rowText },
             h('span', { style: styles.rowTitle }, label),
             path && label !== path ? h('span', { style: styles.rowPath }, path) : null,
+            coveredByParent ? h('span', { style: styles.rowPath }, `${t('coveredBy')} ${covering}`) : null,
           ),
         )
       })

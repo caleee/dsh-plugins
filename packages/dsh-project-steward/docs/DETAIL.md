@@ -172,6 +172,7 @@ manifest 不存在（或首次读取）时，`effectiveManifest` 用只读 `git 
 - `apply` 只同步受管区块；**不执行任何 git 写操作**（不 add/commit/rm/push）。
 - 常规 `README.md`、目录 `index.md`、`.gitignore` 等不在 agent-only 5 类中，不受忽略策略影响。
 - 设置页只启用项目，不提供逐项 Git 开关（避免 UI 与 manifest 两个真源）；Git 策略在 manifest 配置，然后 `apply`。
+- 设置页对被父目录条目覆盖的工作区行显示父条目并禁用 checkbox（避免取消子项误删父配置）；取消勾选与移除按钮只删除精确条目，不会删除祖先条目。
 
 ## 官方脚手架
 
@@ -249,5 +250,5 @@ DSH 的 agent-instructions 机制原生按项目根到当前工作目录加载 `
 ## 测试
 
 - `tests/lib.test.mjs`：纯函数与临时 git 仓库行为（路径、keyDirs、模板、Git 策略/受管区块/冲突、检查、apply 幂等、plan 模板/状态/追加/续作、recipe、record、slug 等；不联网）。
-- `tests/plugin.test.mjs`：mock ctx 驱动 `apply`，断言 Config/name、skill provider 门控、按 agent 工具可见性与 `loader/volatile-update`/`workspace-root/change` 同步、两工具参数与返回、确认门、错误路径、续作注入、client 源码契约（关闭态、保存/选择器接线）。
+- `tests/plugin.test.mjs`：mock ctx 驱动 `apply`，断言 Config/name、skill provider 门控、按 agent 工具可见性与 `loader/volatile-update`/`workspace-root/change` 同步、两工具参数与返回、确认门、错误路径、续作注入、client 源码契约（关闭态、保存/选择器接线、父目录覆盖行禁用与精确移除）。
 - 测试命令：`cd packages/dsh-project-steward && node --test tests/*.test.mjs`；全仓 `pnpm test`、`pnpm pack:check`、`pnpm release:check`（未发版的新包版本 0.0.0 + CHANGELOG 开发版段允许 warning，不手改版本/市场索引）。

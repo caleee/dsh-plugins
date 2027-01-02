@@ -937,7 +937,8 @@ export function updatePlanStatus(root, options = {}, now = new Date()) {
     const updated = updateIndexStatus(readFileSync(indexAbs, 'utf8'), before, status)
     writeTextFile(indexAbs, updated)
   }
-  return { path: afterRel, status, entry: before }
+  const after = listPlans(root).entries.find((entry) => entry.path === afterRel) ?? null
+  return { path: afterRel, status, entry: after }
 }
 
 export function appendPlanLog(root, options = {}, now = new Date()) {

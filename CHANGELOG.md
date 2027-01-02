@@ -13,7 +13,12 @@
 - 两个 DSH 工具：`project_steward`（`inspect` / `check` / `plan` / `apply` / `recipe` / `record_scaffold` / `set_git_policy`）与 `project_plan`（`list` / `next` / `create` / `set_status` / `append_log`）；内置 bundled skill `project-steward`；按项目启用（`enabledProjects`，volatile，默认空），设置页可勾选工作区或添加目录、逐条移除；工具按 agent 的工作目录实时门控并在 `loader/volatile-update` / `workspace-root/change` 时重新同步。
 - 按项目可定制的 Git 纳入策略：5 类 agent 文件（根/嵌套 `AGENTS.md`、plans、skills、state）各选 `local`/`track`，默认全 `local`，已有 tracked 状态优先推导；通过 `.gitignore` 受管区块生成规则（不整目录忽略 `.agents/`），`check` 报告 `TRACKED_WHILE_LOCAL` / `IGNORED_WHILE_TRACK` / `GITIGNORE_POLICY` 等冲突，不自动 untrack、不自动提交/推送。
 - 官方脚手架 recipe（`node` / `python` / `go` / `rust`）只提供指引、探测与记录；`record_scaffold` 校验并记录 `stack`/`tool`/`command`/`docs` 等，`check` 对缺失记录告警。
-- 嵌套 `AGENTS.md` 由 DSH 原生 agent-instructions 机制按根→cwd 加载并刷新，本插件只做模板生成与存在性校验，不重复注入；文档、`docs/DETAIL.md`、locale（en/zh）、icon、LICENSE 与 lib/plugin 测试（19 项）同步。
+- 嵌套 `AGENTS.md` 由 DSH 原生 agent-instructions 机制按根→cwd 加载并刷新，本插件只做模板生成与存在性校验，不重复注入；文档、`docs/DETAIL.md`、locale（en/zh）、icon、LICENSE 与 lib/plugin 测试（20 项）同步。
+
+### Fixed
+
+- 空项目实测后修复：`project_plan set_status` 现在在 `entry` 中返回更新后的计划条目（含归档后的路径与状态），不再返回更新前条目。
+- 空项目实测后修复：设置页由父目录条目覆盖的工作区行显示覆盖来源并禁用勾选；取消勾选/移除只删除精确条目，不再误删父目录配置。
 
 ## [@caleee/dsh-commit-message@0.1.0] - 2027-01-02
 

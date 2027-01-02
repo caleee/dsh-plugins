@@ -113,7 +113,7 @@ DSH 的 agent-instructions 机制原生按项目根到当前工作目录加载 `
       - /absolute/path/to/project
 ```
 
-插件设置页（`plugins.bundle.config` / `plugins.row.config` + `configForms`）提供：工作区快速勾选（显示 label 与路径）、其他目录选择器添加、已配置条目的显式列表与逐条移除、保存/只读状态提示。UI 只负责启用项目，不编辑 `.agents/steward.json` 的 Git 策略。
+插件设置页（`plugins.bundle.config` / `plugins.row.config` + `configForms`）提供：工作区快速勾选（显示 label 与路径）、其他目录选择器添加、已配置条目的显式列表与逐条移除、保存/只读状态提示。由父目录条目覆盖的工作区行会显示启用它的父条目并禁用勾选，避免取消子项时误删父级配置；移除只删除精确条目。UI 只负责启用项目，不编辑 `.agents/steward.json` 的 Git 策略。
 
 ## 与其他插件的关系
 
