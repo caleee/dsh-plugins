@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-rtk@0.1.1] - 2027-01-02
+
+### Fixed
+
+- 修复 Settings → RTK 统计在 overview 尚未返回时首屏空指针崩溃、导致 settings.section 插槽页面空白的问题。
+- 为概览视图、按日统计与每日桶补充空值保护，并新增首屏渲染回归测试。
+
 ## [@caleee/dsh-rtk@0.1.0] - 2027-01-02
 
 ### Added
