@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Knowledge — agent-native project knowledge base",
+    "description": "Project-local, agent-written knowledge base for DeepSeek Harness: SQLite + FTS5 + sqlite-vec hybrid retrieval, bi-temporal facts with mandatory sources, semantic links, audited candidate review, Markdown export and old-docs import. Provides 8 knowledge_* tools (FTS5 + optional embedding), a shared `knowledge` CLI, and a per-project enable switch; off by default. A turn-stopping hook reminds the agent once per cooldown to save durable decisions, constraints and root causes — it never auto-writes. The settings page edits the project switch and profile-global embedding configuration and exposes a read-only knowledge browser over the public Typert remote (facts, sources, relations, version history), with CLI guidance when the remote is unavailable.",
+    "detail": "docs/DETAIL.md"
+  }
+}

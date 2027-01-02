@@ -1,5 +1,7 @@
 # @caleee/dsh-llm-wiki
 
+> **Deprecated（已被取代）**：本项目已由 `@caleee/dsh-knowledge` 取代。后者是 agent 原生项目知识库（SQLite + FTS5 + 可选 sqlite-vec、事实/来源/双时态、语义关系、候选审核、CLI 与设置页）；`llm-wiki` skill 不再作为工作流入口，旧 docs 仅可按需用 `knowledge import-docs` 抽取候选。本包仅保留历史版本供回滚与只读参考，不删除已发布 tag；新项目请安装 `@caleee/dsh-knowledge`。站点/导航工具链归 `brain site`（VitePress-only）。
+
 DeepSeek Harness（DSH）**市场型**插件：为 DSH 内置 `llm-wiki` 知识库治理 skill，并对**按项目启用**的项目提供 `llm_wiki` 工具：**lint**（P1 目录预算、断链、可选语义标记密度、可选孤儿页）、**drift**（`[[drift.watch]]` 上游/分析篇 git 提交时间比较），以及预览优先的 **clean**（出口层清洗）、**move**（移动稿件并重算相对链接）与 **export**（生成 llms.txt）。
 
 - **检查只读，写操作先预览**：`lint`/`drift` 只读；`clean`/`move`/`export` 默认只返回预览，只有显式传 `apply: true` 才写盘。不做站点/导航构建、不调用 Python CLI；站点工具链由 `brain site`（VitePress）负责。

@@ -1,0 +1,90 @@
+{
+  "name": "@caleee/dsh-knowledge",
+  "version": "0.0.0",
+  "description": "DeepSeek Harness market plugin for a project-local, agent-native knowledge base: SQLite + FTS5 + sqlite-vec, bi-temporal facts and sources, semantic links, candidate review, hybrid retrieval, a readonly settings browser, a CLI, and a turn-stopping capture reminder.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "caleee",
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "knowledge",
+    "memory",
+    "sqlite",
+    "fts5",
+    "sqlite-vec",
+    "embedding",
+    "rag"
+  ],
+  "main": "./index.js",
+  "bin": {
+    "knowledge": "./bin/knowledge.js"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib.js",
+    "bin",
+    "skill",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.4.0-rc.2 <0.5.0"
+  },
+  "dependencies": {
+    "sqlite-vec": "0.1.9"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": ">=0.4.0-rc.2 <0.5.0",
+    "@deepseek-ai/dsh-llm": ">=0.4.0-rc.2 <0.5.0",
+    "@deepseek-ai/schemastery": ">=3.21.0 <4"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-tools": "0.4.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.4.0-rc.2",
+    "@deepseek-ai/schemastery": "3.21.0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-gateway",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/caleee/dsh-plugins.git",
+    "directory": "packages/dsh-knowledge"
+  },
+  "homepage": "https://github.com/caleee/dsh-plugins/tree/main/packages/dsh-knowledge#readme",
+  "bugs": {
+    "url": "https://github.com/caleee/dsh-plugins/issues"
+  }
+}

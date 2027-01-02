@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "LLM Wiki — Knowledge Governance and Safe Edits",
-    "description": "Self-contained llm-wiki skill plus per-project knowledge-base tools: lint (directory budget, broken links, optional orphan and semantic checks), drift (upstream git commit time vs local analysis), and preview-first clean/move/export writes that only touch disk with apply=true. No site build or Python CLI; the tools stay off until a project directory is enabled in the settings page.",
+    "title": "LLM Wiki — Knowledge Governance and Safe Edits (Deprecated)",
+    "description": "Deprecated and superseded by @caleee/dsh-knowledge (agent-native project knowledge base with SQLite/FTS5/vector hybrid retrieval, facts, sources and versioning). Kept for rollback only: self-contained llm-wiki skill plus per-project lint/drift/clean/move/export tools; no longer the workflow entry point for new projects.",
     "detail": "docs/DETAIL.md"
   }
 }

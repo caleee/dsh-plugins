@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "LLM Wiki — 知识治理与安全写入",
-    "description": "自包含的 llm-wiki skill 加上按项目启用的知识库工具：lint（目录预算、断链；可选孤儿页与语义检查）、drift（上游仓提交时间 vs 我方分析篇时差），以及预览优先的 clean/move/export 写操作（仅 apply=true 才写盘）。不做站点构建、不调 Python CLI；设置页勾选项目目录后才启用工具。",
+    "title": "LLM Wiki — 知识治理与安全写入（已弃用）",
+    "description": "已弃用，由 @caleee/dsh-knowledge 取代（agent 原生项目知识库，SQLite/FTS5/向量混合检索与事实来源版本）。本包仅保留历史版本供回滚：自包含的 llm-wiki skill 与按项目启用的 lint/drift/clean/move/export 工具；不再作为新项目工作流入口。",
     "detail": "docs/DETAIL.md"
   }
 }

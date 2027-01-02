@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Knowledge — agent 原生项目知识库",
+    "description": "面向 DeepSeek Harness 的项目本地、由 agent 写入的知识库：SQLite + FTS5 + sqlite-vec 混合检索，双时态事实与必填来源、语义关系、带审计的候选审核、Markdown 导出与旧 docs 一次性导入。提供 8 个 knowledge_* 工具（FTS5 + 可选 embedding）、共享 `knowledge` CLI 和按项目启用开关，默认全部关闭。会话末 hook 每个冷却期最多提醒一次，让 agent 查重后保存值得长期保留的决策/约束/根因，绝不自动写入。设置页编辑项目开关与 profile 级全局 embedding 配置，并通过 Typert remote 提供只读知识浏览器（查看事实、来源、关系与版本历史）；缺远程服务时显示 CLI 指引。",
+    "detail": "docs/DETAIL.md"
+  }
+}
