@@ -24,6 +24,8 @@
     { "id": "plugin:dsh-pipeline", "kind": "plugin", "name": "@caleee/dsh-pipeline", "repo": "caleee/dsh-plugins", "match": { "tools": ["pipeline"], "runtimeSkills": ["pipeline"] } },
     { "id": "plugin:dsh-brain-capture", "kind": "plugin", "name": "@caleee/dsh-brain-capture", "repo": "caleee/dsh-plugins", "match": {} },
     { "id": "plugin:dsh-feedback", "kind": "plugin", "name": "@caleee/dsh-feedback", "repo": "caleee/dsh-plugins", "match": { "tools": ["feedback_list", "feedback_sync", "feedback_submit", "feedback_start", "feedback_update"], "runtimeSkills": ["dsh-feedback"] } },
-    { "id": "plugin:dsh-repo-guard", "kind": "plugin", "name": "@caleee/dsh-repo-guard", "repo": "caleee/dsh-plugins", "match": { "tools": ["repo_guard"], "runtimeSkills": ["repo-guard"] } }
+    { "id": "plugin:dsh-repo-guard", "kind": "plugin", "name": "@caleee/dsh-repo-guard", "repo": "caleee/dsh-plugins", "match": { "tools": ["repo_guard"], "runtimeSkills": ["repo-guard"] } },
+    { "id": "plugin:dsh-commit-message", "kind": "plugin", "name": "@caleee/dsh-commit-message", "repo": "caleee/dsh-plugins", "match": { "runtimeSkills": ["commit-message"] } },
+    { "id": "plugin:dsh-project-steward", "kind": "plugin", "name": "@caleee/dsh-project-steward", "repo": "caleee/dsh-plugins", "match": { "tools": ["project_steward", "project_plan"], "runtimeSkills": ["project-steward"] } }
   ]
 }

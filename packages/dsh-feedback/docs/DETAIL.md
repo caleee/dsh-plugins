@@ -64,7 +64,7 @@ issue（meta 注释 + 证据 JSON）──▶ feedback_start ──▶ 会话日
 }
 ```
 
-- 初始注册：`caleee/skills` 全部 16 个 skill（来自其派生清单 `skills.json`）+ `caleee/dsh-plugins` 全部插件（`plugin:dsh-pipeline`、`plugin:dsh-brain-capture`、`plugin:dsh-feedback` 自监控）。
+- 初始注册：`caleee/skills` 全部 16 个 skill（来自其派生清单 `skills.json`）+ `caleee/dsh-plugins` 全部带 `dsh.bundle.patch` 的插件（含自监控；完整清单以 `packages/dsh-feedback/monitors.json` 为准，随插件新增同步登记）。
 - 条目字段：`id`（`skill:<name>` / `plugin:<dir>` / 预留 `cli:`、`mcp:`）、`kind`、`name`、`repo`、`match`（`skill`、`runtimeSkills`、`tools`、`mcp`、`commands`）；可选 `path`/`version`。
 - **生效清单** = 基线 − `override.removed` + `override.added` + config `monitors`（同 id 后者覆盖前者，见 `mergeMonitors`）。`repos` 配置按仓合并：`{ ...默认/基线, ...config }`，只给 `path` 时保留默认 `source`；缺失/未知 `source` 记 `notes` 并 warn，不静默跳过。
 - **漂移发现**：`caleee/skills` 读 `skills.json` 的 `skills[]`（`name`/`version`/`path`）；`caleee/dsh-plugins` 扫描 `packages/*/package.json`，只保留带 `dsh.bundle.patch` 的包（与发布脚本 `listPlugins` 规则一致）。只有声明源读取成功的仓库参与 removed 判断；源不可读时在 `notes` 中说明，不误报 removed。单个 `package.json` 不可读/解析失败记入 `notes` 并 warn，该 repo 跳过 removed 判定。removed 仅覆盖声明源可发现的 `skill`/`plugin`（或未标 kind）条目，`cli`/`mcp` 条目由 config/override 维护、不会被自动移除。

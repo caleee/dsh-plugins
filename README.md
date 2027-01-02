@@ -20,6 +20,7 @@
 | [`@caleee/dsh-feedback`](packages/dsh-feedback/README.md) | 自用型 | 反馈线索钩子：监控自研 skill / 插件 / CLI / MCP 的使用与失败信号，提醒 agent 评估并把缺陷/优化需求以 GitHub Issue 投递到对应仓库；处理线索时生成调查简报与二次确认清单；不进市场 |
 | [`@caleee/dsh-repo-guard`](packages/dsh-repo-guard/README.md) | 市场型 | 项目仓库治理：大小仓（nested-repos）与外部只读参考仓（ext-repo-guard）合一，含 `repo_guard` 工具、`repo-guard` CLI、运行时 skill 与按项目启用的设置页开关 |
 | [`@caleee/dsh-commit-message`](packages/dsh-commit-message/README.md) | 市场型 | 提交规范 + 提交后自动推送：内置 `commit-message` 运行时 skill（Conventional Commits 判据），隐藏观察成功的 shell `git commit`，在设置页按目录列表配置是否自动执行 `git push`（默认全关） |
+| [`@caleee/dsh-project-steward`](packages/dsh-project-steward/README.md) | 市场型 | 工程文件系统管家：管理非代码治理文件（根与关键目录 `AGENTS.md` / `README.md` / `index.md`、`.agents/plans`、`.agents/steward.json`、`.gitignore` 受管区块），官方脚手架 recipe/记录，`project_steward` / `project_plan` 工具、内置 skill、续作提醒与按项目启用的设置页开关（默认全关） |
 
 ## 安装（GitHub 分发，不发 npm 包）
 
@@ -52,6 +53,14 @@ dsh plugin --profile <profile> add "github:caleee/dsh-plugins#<commit-sha>&path:
 dsh plugin --profile <profile> add "github:caleee/dsh-plugins#main&path:/packages/dsh-commit-message"
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-commit-message
 
+# 市场型 @caleee/dsh-project-steward（当前开发版 0.0.0；首次发版后用固定 release tag）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-project-steward@<version>&path:/packages/dsh-project-steward"
+# 固定 commit（<commit-sha> 取 main / tag 对应提交）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#<commit-sha>&path:/packages/dsh-project-steward"
+# 或跟踪 main / 本地 link（开发）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#main&path:/packages/dsh-project-steward"
+dsh plugin --profile <profile> add link:$PWD/packages/dsh-project-steward
+
 # 从本地检出（开发；市场型同样可用）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-pipeline
 
@@ -61,6 +70,7 @@ dsh plugin --profile <profile> remove @caleee/dsh-brain-capture
 dsh plugin --profile <profile> remove @caleee/dsh-feedback
 dsh plugin --profile <profile> remove @caleee/dsh-repo-guard
 dsh plugin --profile <profile> remove @caleee/dsh-commit-message
+dsh plugin --profile <profile> remove @caleee/dsh-project-steward
 ```
 
 切换/移除后重启对应 DSH 会话（或新建会话）使插件生效。配置核对：
@@ -82,8 +92,8 @@ pnpm release:check    # 版本/CHANGELOG/tag/市场索引一致性（--strict �
 ```
 
 - Node ESM；Node `^24.22.3 || >=26.13.1`（与 DSH 0.4.0-rc.2 要求一致）。
-- 包目录：`packages/dsh-pipeline/`、`packages/dsh-repo-guard/`、`packages/dsh-commit-message/`（市场型）、`packages/dsh-brain-capture/`、`packages/dsh-feedback/`（自用型）；每个包源码 `lib.js`（纯函数）+ `index.js`（插件接线），测试 `tests/`。
-- 运行时依赖边界：DSH 服务与 peer 只使用官方包（`@deepseek-ai/dsh-tools` / `@deepseek-ai/dsh-llm` / `@deepseek-ai/schemastery`），不依赖第三方插件或本机 skills。市场型 `dsh-commit-message` 与 `dsh-repo-guard` 按设计调用系统 `git` 命令（需在 `PATH`；这是官方约定允许的系统工具，其他本机 CLI/服务不使用）；`dsh-feedback` 按自用型设计调用本机 `gh`（解压回退 `zstd`）、`git`（只读 `rev-parse --short HEAD`）、读取本机会话日志（`~/.dsh/sessions/`）与目标仓本机克隆的声明源（默认 `~/Documents/repository/{skills,dsh-plugins}`）。
+- 包目录：`packages/dsh-pipeline/`、`packages/dsh-repo-guard/`、`packages/dsh-commit-message/`、`packages/dsh-project-steward/`（市场型）、`packages/dsh-brain-capture/`、`packages/dsh-feedback/`（自用型）；每个包源码 `lib.js`（纯函数）+ `index.js`（插件接线），测试 `tests/`。
+- 运行时依赖边界：DSH 服务与 peer 只使用官方包（`@deepseek-ai/dsh-tools` / `@deepseek-ai/dsh-llm` / `@deepseek-ai/schemastery`），不依赖第三方插件或本机 skills。市场型 `dsh-commit-message`、`dsh-project-steward` 与 `dsh-repo-guard` 按设计调用系统 `git` 命令（需在 `PATH`；这是官方约定允许的系统工具，其他本机 CLI/服务不使用）；`dsh-feedback` 按自用型设计调用本机 `gh`（解压回退 `zstd`）、`git`（只读 `rev-parse --short HEAD`）、读取本机会话日志（`~/.dsh/sessions/`）与目标仓本机克隆的声明源（默认 `~/Documents/repository/{skills,dsh-plugins}`）。
 - 贡献约定见 [AGENTS.md](AGENTS.md)；新增插件见 [docs/ADDING_PLUGIN.md](docs/ADDING_PLUGIN.md)。
 
 ## 版本、Tag 与市场索引
