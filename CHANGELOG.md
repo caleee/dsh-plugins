@@ -5,6 +5,22 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-project-steward@0.1.0] - 2027-01-02
+
+### Added
+
+- 新增 Project Steward 工程文件系统插件，按项目启用，统一管理非代码治理文件、持久化计划与官方脚手架记录。
+- 支持可控可查的 Git 跟踪策略，并在策略变更时展示待处理的 Git 索引操作。
+
+### Changed
+
+- 变更 Git 跟踪策略时需用户明确确认后经 reconcile_git 执行，避免静默改动暂存区。
+- project_plan 的 set_status 返回更新后的计划条目，避免 agent 读取到旧状态。
+
+### Fixed
+
+- 设置页父目录覆盖子工作区时禁用子勾选并标明来源，取消或移除不再误删父条目。
+
 ## [@caleee/dsh-project-steward@0.0.0] - 2027-01-02
 
 ### Added

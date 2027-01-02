@@ -1,6 +1,6 @@
 {
   "name": "@caleee/dsh-project-steward",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "DeepSeek Harness market plugin for project filesystem stewardship: non-code project governance files, root and key-directory AGENTS/README/index docs, .agents plans with resume context, official-scaffold recipes and records, per-project git visibility policy in managed .gitignore blocks, and a settings-page project switch.",
   "type": "module",
   "license": "Apache-2.0",
