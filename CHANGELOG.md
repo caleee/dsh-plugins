@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-rtk@0.1.0] - 2027-01-02
+
 ### Added
 
 - **`@caleee/dsh-rtk`（开发版 0.0.0，尚未发布）** 新增市场型插件：依赖可选的系统 `rtk` CLI ≥1.4.0（经 `PATH`），缺失/过旧/出错时 fail-open；两种形态默认 `prefix` 跟随 rtk 就绪自动开启、`pipe` 默认关闭。
