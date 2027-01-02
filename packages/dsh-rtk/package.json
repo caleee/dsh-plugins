@@ -1,6 +1,6 @@
 {
   "name": "@caleee/dsh-rtk",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "RTK token compression for DeepSeek Harness: rewrite bash/pwsh commands through rtk with per-agent shadowing, compress shell output with guarded pipe filters and spill fallback, plus a settings card and stats page.",
   "type": "module",
   "license": "Apache-2.0",

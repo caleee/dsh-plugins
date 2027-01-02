@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-rtk@0.1.2] - 2027-01-02
+
+### Fixed
+
+- 修复 RTK pipe 在真实 Cordis 上下文中因直接读取 ctx.spillStore 报错而被当作 spill-unavailable 吞掉、导致从不压缩的问题，改为通过 ctx.get 解析 spill 服务。
+- 修复 prefix 校验过严：将 rtk 1.4.0 的 cat/head/tail→rtk read 与 vitest run→rtk vitest 规范化改写在按 token 精确校验后视为合法，不再误判为 segment-invalid。
+- 新增针对 spill 服务解析与规范化改写的回归测试（tests/lib.test.mjs、tests/plugin.test.mjs）。
+
 ## [@caleee/dsh-rtk@0.1.1] - 2027-01-02
 
 ### Fixed
