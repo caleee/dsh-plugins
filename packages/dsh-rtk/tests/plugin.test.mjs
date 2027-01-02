@@ -577,6 +577,51 @@ test('pipe post-execute compresses eligible stdout with spill hint, preserves co
   assert.equal((await plugin.overview()).days[ov.days.length - 1].pipe.applied, 2)
 }))
 
+test('pipe resolves spillStore through ctx.get when direct service property access throws (Cordis Proxy)', withHome(async (home) => {
+  const agent = makeAgent('a1')
+  const ctx = makeCtx({ agents: [agent] })
+  const store = ctx.spillStore
+  delete ctx.spillStore
+  Object.defineProperty(ctx, 'spillStore', {
+    configurable: true,
+    get() { throw new Error('cannot get property "spillStore" without inject') },
+  })
+  ctx.get = (name) => (name === 'spillStore' ? store : undefined)
+  const originalText = 'commit abcdef1234567\n' + ('message line\n'.repeat(150)) + 'end\n'
+  const compressedText = 'commit abcdef1234567\n[+151 lines omitted]\nend\n'
+  const mock = makeRunner({ pipe: () => ({ ok: true, text: compressedText }) })
+  const plugin = apply(ctx, Config({ enabledForms: ['pipe'] }), { homeDir: home, runner: mock.runner })
+  await plugin.refreshProbe({ force: true })
+  const handler = ctx.listeners.get('tools/post-execute')[0]
+  const result = { isError: false, value: foreground({ stdout: { text: originalText, truncated: false }, stderr: { text: '', truncated: false } }) }
+  const decision = await handler(shellExec(agent, 'git log', { callId: 'call-proxy' }), result, async () => ({ kind: 'accept' }))
+
+  assert.equal(decision.kind, 'accept')
+  assert.ok(Object.hasOwn(decision, 'content'))
+  assert.ok(decision.content[0].text.endsWith(compressedText))
+  assert.equal(ctx.calls.spill.length, 1)
+  assert.equal(ctx.calls.spill[0].content, originalText)
+  const ov = await plugin.overview()
+  assert.ok(ov.recent.some((r) => r.form === 'pipe' && r.status === 'applied'))
+  assert.equal(ov.recent.some((r) => r.reason === 'spill-unavailable'), false)
+
+  // Unavailable through both paths: skipped safely, nothing thrown.
+  const ctx2 = makeCtx({ agents: [agent], spill: null })
+  Object.defineProperty(ctx2, 'spillStore', {
+    configurable: true,
+    get() { throw new Error('cannot get property "spillStore" without inject') },
+  })
+  ctx2.get = () => undefined
+  const mock2 = makeRunner({ pipe: () => ({ ok: true, text: compressedText }) })
+  const plugin2 = apply(ctx2, Config({ enabledForms: ['pipe'] }), { homeDir: home, runner: mock2.runner })
+  await plugin2.refreshProbe({ force: true })
+  const handler2 = ctx2.listeners.get('tools/post-execute')[0]
+  const decision2 = await handler2(shellExec(agent, 'git log', { callId: 'call-proxy-2' }), result, async () => ({ kind: 'accept' }))
+  assert.equal(decision2.kind, 'accept')
+  assert.equal(Object.hasOwn(decision2, 'content'), false)
+  assert.ok((await plugin2.overview()).recent.some((r) => r.reason === 'spill-unavailable'))
+}))
+
 test('pipe handler respects disabled form, prior decisions, downstream blocks and ineligible results', withHome(async (home) => {
   const agent = makeAgent('a1')
   const originalText = 'commit abcdef1234567\n' + 'm'.repeat(600)

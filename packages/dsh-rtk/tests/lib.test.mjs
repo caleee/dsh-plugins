@@ -181,7 +181,7 @@ test('analyzePrefixCommand allows simple commands and rejects guarded shapes', (
   assert.equal(denied('kubectl get pods && git status', { denyCommands: ['kubectl'] }), 'ok')
 })
 
-test('validateAndApplyRewrite accepts only a verified single rtk prefix per segment', () => {
+test('validateAndApplyRewrite accepts verified rtk prefixes and only exact canonical rewrites', () => {
   const v = (a, b, opts) => validateAndApplyRewrite(a, b, opts)
   let r = v('git status', 'rtk git status')
   assert.deepEqual([r.ok, r.changed, r.command], [true, 1, 'rtk git status'])
@@ -205,6 +205,45 @@ test('validateAndApplyRewrite accepts only a verified single rtk prefix per segm
   // no-op passes with changed=0
   r = v('echo hi', 'echo hi')
   assert.deepEqual([r.ok, r.changed, r.command], [true, 0, 'echo hi'])
+})
+
+test('validateAndApplyRewrite accepts rtk 1.4.0 canonical rewrites only when every argument is preserved', () => {
+  const applied = (from, to, command = to) => {
+    const r = validateAndApplyRewrite(from, to)
+    assert.deepEqual([r.ok, r.changed, r.command], [true, 1, command], `${from} -> ${to}`)
+  }
+  applied('cat service.log', 'rtk read service.log')
+  applied('cat -n a.txt b.txt', 'rtk read -n a.txt b.txt')
+  applied('head -20 app.js', 'rtk read app.js --head-lines 20')
+  applied('head app.js', 'rtk read app.js --head-lines 10')
+  applied('head -n 20 app.js', 'rtk read app.js --head-lines 20')
+  applied('head --lines=20 app.js', 'rtk read app.js --head-lines 20')
+  applied('tail -n 100 app.log', 'rtk read app.log --tail-lines 100')
+  applied('tail --lines=20 app.log', 'rtk read app.log --tail-lines 20')
+  applied('tail -100 app.log', 'rtk read app.log --tail-lines 100')
+  applied('vitest run foo.test.ts', 'rtk vitest foo.test.ts')
+  applied('pnpm exec vitest run --coverage', 'rtk vitest --coverage')
+  applied('pnpm exec vitest run foo', 'rtk vitest foo')
+  applied('npx vitest run', 'rtk vitest')
+  applied('pnpm vitest run', 'rtk vitest')
+  applied('cd /tmp && cat service.log', 'cd /tmp && rtk read service.log')
+  applied('env FOO=1 vitest run --run', 'env FOO=1 rtk vitest --run')
+  // Tampered, lossy, or unlisted canonical rewrites are refused as a whole.
+  for (const [from, to] of [
+    ['cat a.txt', 'rtk read b.txt'],
+    ['cat a.txt b.txt', 'rtk read a.txt'],
+    ['cat a.txt', 'rtk read a.txt --head-lines 10'],
+    ['head -20 app.js', 'rtk read app.js --head-lines 5'],
+    ['tail app.js', 'rtk read app.js --tail-lines 10'],
+    ['vitest run foo bar', 'rtk vitest foo'],
+    ['pnpm exec vitest run foo bar', 'rtk vitest foo'],
+    ['pnpm run test', 'rtk vitest'],
+  ]) {
+    assert.equal(validateAndApplyRewrite(from, to).ok, false, `${from} -> ${to}`)
+  }
+  // A denied head still restores only its own segment.
+  const denied = validateAndApplyRewrite('cat service.log && rtk git status', 'rtk read service.log && rtk git status', { denyCommands: ['cat'] })
+  assert.deepEqual([denied.ok, denied.changed, denied.restored, denied.command], [true, 0, 1, 'cat service.log && rtk git status'])
 })
 
 test('parseRewriteResult maps rtk rewrite exit codes', () => {

@@ -1,8 +1,9 @@
 /**
  * @caleee/dsh-rtk — pure logic (no Cordis/DSH imports).
  *
- * prefix: validate what `rtk rewrite` proposes (add-at-most-one-`rtk`-prefix per segment,
- * unchanged tokens, identical separators, deny/flag guards) and rebuild a per-segment command.
+ * prefix: validate what `rtk rewrite` proposes (a single `rtk ` prefix per segment or a known
+ * exact rtk-1.4.0 canonical rewrite, unchanged tokens, identical separators, deny/flag guards)
+ * and rebuild a per-segment command.
  * pipe:   pick a filter by command family, run local lossless cleaners, guard the candidate
  * against lost evidence/hashes/recall markers/fabricated success, then price the final
  * model-visible byte surface (stdout + spill hint + stderr + exit marker) against the cap and
@@ -336,6 +337,52 @@ export function analyzePrefixCommand(command, { denyCommands = [], logFilterMode
   return { ok: true, segments: split.segments }
 }
 
+function valuesEqual(a, b) {
+  return a.length === b.length && a.every((value, index) => value === b[index])
+}
+
+/**
+ * rtk 1.4.0 canonical rewrites that are not a plain `rtk ` prefix insert:
+ *   cat ...                          -> rtk read ...
+ *   head/tail [-n N|-N|--lines=N] f  -> rtk read f --head-lines/--tail-lines N
+ *   [npx|pnpm [exec]] vitest [run] … -> rtk vitest …
+ * Every original argument must survive (compared by token value, in order), so a
+ * rewrite that drops, adds, or reorders anything beyond these known forms is refused.
+ */
+function canonicalRewriteMatches(origTokens, idx, newTokens) {
+  const newIdx = findHeadIndex(newTokens)
+  if (newIdx !== idx) return false
+  if (newTokens[idx]?.value !== 'rtk') return false
+  for (let i = 0; i < idx; i += 1) if (origTokens[i].value !== newTokens[i].value) return false
+  const head = origTokens[idx].value
+  const origArgs = origTokens.slice(idx + 1).map((token) => token.value)
+  const newArgs = newTokens.slice(newIdx + 1).map((token) => token.value)
+  if (head === 'cat') return newArgs[0] === 'read' && valuesEqual(newArgs.slice(1), origArgs)
+  if (head === 'head' || head === 'tail') {
+    let n = head === 'head' ? '10' : null
+    let file = null
+    if (origArgs.length === 1) file = origArgs[0]
+    else if (origArgs.length === 2 && /^--lines=\d+$/.test(origArgs[0])) { n = origArgs[0].slice(8); file = origArgs[1] }
+    else if (origArgs.length === 2 && /^-\d+$/.test(origArgs[0])) { n = origArgs[0].slice(1); file = origArgs[1] }
+    else if (origArgs.length === 3 && origArgs[0] === '-n' && /^\d+$/.test(origArgs[1])) { n = origArgs[1]; file = origArgs[2] }
+    if (n === null || file === null) return false
+    return valuesEqual(newArgs, ['read', file, `--${head}-lines`, n])
+  }
+  if (head === 'vitest') {
+    if (origArgs[0] !== 'run') return false
+    return valuesEqual(newArgs, ['vitest', ...origArgs.slice(1)])
+  }
+  if (head === 'npx' || head === 'pnpm') {
+    let rest = null
+    if (origArgs[0] === 'vitest') rest = origArgs.slice(1)
+    else if (head === 'pnpm' && origArgs[0] === 'exec' && origArgs[1] === 'vitest') rest = origArgs.slice(2)
+    if (rest === null) return false
+    if (rest[0] === 'run') rest = rest.slice(1)
+    return valuesEqual(newArgs, ['vitest', ...rest])
+  }
+  return false
+}
+
 function verifySegmentRewrite(original, proposed, deny) {
   if (proposed === original) return 'unchanged'
   const origTokens = tokenizeShellSegment(original)
@@ -352,7 +399,9 @@ function verifySegmentRewrite(original, proposed, deny) {
     candidates.add(`${prefix.trimEnd()} rtk ${rest}`)
   }
   candidates.add(`${prefix}rtk ${rest}`.trimStart())
-  if (!candidates.has(proposed)) return 'invalid'
+  const newTokens = tokenizeShellSegment(proposed)
+  if (!newTokens) return 'invalid'
+  if (!candidates.has(proposed) && !canonicalRewriteMatches(origTokens, idx, newTokens)) return 'invalid'
   // Guards: for these heads a rewrite must be refused and the original segment restored.
   if (head === 'rtk') return 'invalid'
   if (deny.has(head.toLowerCase()) || UNSAFE_HEADS.includes(head)) return 'restore'

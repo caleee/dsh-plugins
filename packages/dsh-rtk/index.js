@@ -179,6 +179,27 @@ export function apply(ctx, config = {}, options = {}) {
     }
   }
 
+  // Cordis exposes a Service through `ctx.get(name)`; reading `ctx.<service>` on a
+  // fiber that did not declare it throws a Proxy error. Try the supported accessor
+  // first, then tolerate plain mock contexts that only define the property.
+  function resolveSpillStore() {
+    try {
+      if (typeof ctx?.get === 'function') {
+        const store = ctx.get('spillStore')
+        if (store && typeof store.saveText === 'function') return store
+      }
+    } catch {
+      // fall through to the direct property read
+    }
+    try {
+      const store = ctx?.spillStore
+      if (store && typeof store.saveText === 'function') return store
+    } catch {
+      // the Proxy throws when the service was not injected/declared
+    }
+    return undefined
+  }
+
   // ---------------------------------------------------------------- config
   function currentConfig() {
     // Config fields are volatile objects mutated in place; recompute cheaply on
@@ -645,8 +666,8 @@ export function apply(ctx, config = {}, options = {}) {
     // 附加取回提示行，不能用来跳过 spill。
     let locator = ''
     try {
-      const spill = ctx?.spillStore ?? (typeof ctx?.get === 'function' ? ctx.get('spillStore') : undefined)
-      if (!spill || typeof spill.saveText !== 'function') {
+      const spill = resolveSpillStore()
+      if (!spill) {
         record({ ...base, status: 'skipped', reason: 'spill-unavailable', filter: compressed.filter, latencyMs: elapsed() })
         return undefined
       }

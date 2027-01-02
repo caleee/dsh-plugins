@@ -2,7 +2,7 @@
 
 把 [RTK](https://github.com/rtk-ai/rtk)（Rust Token Killer）接入 DeepSeek Harness（DSH），在不破坏工具契约的前提下节省上下文。市场型插件。
 
-- **prefix（默认形态）**：按 agent 遮蔽 `bash`（无 `bash` 时用 `pwsh`），执行前把简单命令改写为 `rtk <cmd>`。改写结果经独立校验（只允许加一个 `rtk ` 前缀、未动段逐字符不变、分隔符序列一致、不得丢词），详情 flag、脚本运行、危险装饰器与复杂 shell 构造一律不改写。检测到 `rtk ≥ 1.4.0` 时默认开启，缺失或过旧时自动降级；`rtk rewrite` 拒绝时，带说明直接终止，无说明经宿主审批（仅 `allowed-once` 才执行原命令）。
+- **prefix（默认形态）**：按 agent 遮蔽 `bash`（无 `bash` 时用 `pwsh`），执行前把简单命令改写为 `rtk <cmd>`。改写结果经独立校验：只允许加一个 `rtk ` 前缀，或 RTK 1.4.0 的已知规范化改写（`cat …` → `rtk read …`，`head`/`tail` → `rtk read <file> --head-lines/--tail-lines N`，`vitest run` / `npx|pnpm [exec] vitest run` → `rtk vitest …`），参数须逐一保留、未动段逐字符不变、分隔符序列一致、不得丢词；详情 flag、脚本运行、危险装饰器与复杂 shell 构造一律不改写。检测到 `rtk ≥ 1.4.0` 时默认开启，缺失或过旧时自动降级；`rtk rewrite` 拒绝时，带说明直接终止，无说明经宿主审批（仅 `allowed-once` 才执行原命令）。
 - **pipe（默认关闭）**：在 `tools/post-execute` 对已完成的 shell 输出做带护栏的压缩（`rtk pipe -f <filter>`、ANSI/进度帧清理、日志窗口、测试通过行剔除）。有损压缩前把完整原文写入 spill 文件（`warnHint` 只控制是否附加回读路径提示行）；只有最终可见字节严格小于原始字节 × `minGainRatio` 且通过护栏才采纳。读源码/文档的输出不压缩。
 - **设置卡与统计页**：Web GUI 的 Plugins → RTK 卡片可运行时调整；Settings → RTK 统计页分形态展示改写/压缩次数与节省（token 为估算值：字节 / 4）。
 - **模型说明**：常驻一行摘要 + 虚拟 skill `rtk`（按需加载），教模型读懂省略标记并回读细节。
