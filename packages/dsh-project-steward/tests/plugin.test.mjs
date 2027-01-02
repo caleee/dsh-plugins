@@ -226,7 +226,7 @@ test('project_steward tool: inspect/check/plan/apply/recipe/record_scaffold/set_
 
   const invalidAction = await callTool(h, 'project_steward', { action: 'nope' }, agent)
   assert.equal(invalidAction.ok, false)
-  const recipeOutside = await callTool(h, 'project_steward', { action: 'inspect', root: '/tmp' }, agent)
+  const recipeOutside = await callTool(h, 'project_steward', { action: 'inspect', root: '/definitely-not-a-steward-root' }, agent)
   assert.equal(recipeOutside.ok, false)
   assert.match(recipeOutside.error, /root 必须是/)
 
