@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-rtk@0.1.3] - 2027-01-02
+
+### Fixed
+
+- 修复首次打开统计页时未调用 openLedger() 导致跨 profile 已有事件全部显示为 0 的问题。
+
 ## [@caleee/dsh-rtk@0.1.2] - 2027-01-02
 
 ### Fixed
