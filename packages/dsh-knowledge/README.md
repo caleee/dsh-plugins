@@ -1,5 +1,7 @@
 # @caleee/dsh-knowledge
 
+![Agent 原生的项目知识库：启用项目、FTS 检索、来源与可选 embedding](docs/preview.svg)
+
 DeepSeek Harness（DSH）**市场型**插件：项目本地的、agent 原生的知识库。把**值得长期保留的决策、约束、根因与事实**及来源存进 `.agents/knowledge/knowledge.db`（SQLite），通过 `knowledge_*` 工具与 `knowledge` CLI 查询；**不**维护人工 Markdown 知识文档树，也不替代 codegraph 的代码结构图谱。
 
 - **嵌入式内核**：`node:sqlite` + FTS5（trigram；短词走 LIKE 回退）+ `sqlite-vec` 扩展；无需常驻服务。
@@ -10,7 +12,7 @@ DeepSeek Harness（DSH）**市场型**插件：项目本地的、agent 原生的
 - **只提醒，不自动写**：`agent/turn-stopping` 在同一冷却期（15 分钟）内最多发一条 steer 提醒；仅当本轮调用过写/执行类工具且未调用 knowledge 写工具时；**永远不自动写入事实**。
 - **共享 CLI**：`knowledge` 命令与插件共用 `lib.js`；CLI 只读环境变量（或参数）的 embedding 配置，不读/不改 DSH profile。
 
-> 当前为开发版 `0.0.0`，尚未发版；市场安装需首次 release 后使用 GitHub tag/commit。**取代已弃用的 `@caleee/dsh-llm-wiki`**（见下文迁移）。
+> **取代前身 `@caleee/dsh-llm-wiki`**：旧包从未发布市场条目或 release tag；新项目请直接安装本插件，旧 Markdown 文档按[迁移](#从旧-llm-wiki-迁移)一次性导入为候选。
 
 ## 安装（GitHub 分发，不发 npm 包）
 
@@ -25,9 +27,9 @@ dsh plugin --profile <profile> add link:$PWD/packages/dsh-knowledge
 dsh plugin --profile <profile> remove @caleee/dsh-knowledge
 ```
 
-安装/切换后重启对应 DSH 会话（或新建会话）。本仓是 monorepo，Git 安装必须带 `path:/packages/dsh-knowledge`。运行要求：`engines.node` `^24.22.3 || >=26.13.1`（需要 `node:sqlite`）、DSH `>=0.4.0-rc.2 <0.5.0`；插件会把 `sqlite-vec@0.1.9` 与平台原生二进制作为 npm 依赖安装；`git` 仅用于 Project Steward 的 Git 策略，本插件自身**不**调用系统 `git`（`knowledge` CLI 的 `import-docs` / `export` 只读写文件）。
+安装/切换后重启对应 DSH 会话（或新建会话）。本仓是 monorepo，Git 安装必须带 `path:/packages/dsh-knowledge`。运行要求：`engines.node` `^24.22.3 || >=26.13.1`（需要 `node:sqlite`）、DSH `>=0.4.0-rc.2 <0.5.0`；`sqlite-vec@0.1.9` 是普通 npm 依赖，原生二进制不在插件 tarball 内，而是由 `sqlite-vec` 的 `optionalDependencies` 按 `os`/`cpu` 自动安装（缺失时降级为纯 FTS5，见[兼容性与平台](#兼容性与平台)）；本插件自身**不**调用系统 `git`（`knowledge` CLI 的 `import-docs` / `export` 只读写文件）。
 
-## 第一次使用
+## 30 秒上手
 
 1. 在设置页（Plugins → Knowledge）勾选项目目录（或其父目录）并保存；默认不启用任何项目。
 2. 初始化知识库（可选，首次 `knowledge_write` / `capture` 也会自动建库）：
@@ -114,13 +116,35 @@ knowledge purge --yes [--json]
 
 **只读知识浏览器**：设置页通过 DSH 公开的 Typert remote 协议（`ctx.remote.$mount` → `remote:knowledgeBrowser`）读取 Host 的 `KnowledgeBrowserService`，不启动自建 HTTP 服务。可在启用项目之间切换、输入关键词（空 = 最近事实）、勾选是否包含 superseded/retracted 历史；结果列表只走只读 FTS5 检索，点击事实查看详情、来源、语义关系与版本历史；同时显示库 pin 的 embedding 模型/维度与当前配置是否匹配（不匹配提示需 `knowledge_reindex rebuild`）及上次索引完成时间（`Last indexed`，从未索引显示 `—`）。Host 的 `overview/browse/detail` 三个只读方法只接受已启用项目（`enabledProjects` 校验，父目录覆盖子目录），未初始化库时显示提示，所有返回不写事实/向量/审计；另有 `state`（仅返回 API key 是否已配置，不回传 key）与 `testEmbedding`（Host 侧测试连接，不回传/不记录 key）。若宿主缺少该远程服务或未注入 `@deepseek-ai/dsh-api-gateway`，面板显示 `browserUnavailable` 并附 `knowledge status/search/get` CLI 指引。
 
+## 从旧 llm-wiki 迁移
+
+旧 `llm-wiki`（skill、CLI 与 `@caleee/dsh-llm-wiki` 插件）已退役，由本插件取代；它**从未发布**市场条目或 release tag，不支持市场安装或版本回滚。旧 docs 站点不自动同步：
+
+```sh
+knowledge init --root <project>
+knowledge import-docs <old-docs-dir>...   # 只生成候选，不调用 LLM、不直接写事实
+knowledge consolidate list --root <project>
+# 让 agent 用 knowledge_consolidate 审核 create / merge / supersede / reject / defer
+```
+
+导入是幂等的（按内容 hash 去重），来源记录为 `file:line`；站点构建/导航继续由 `brain site`（VitePress）负责，知识库不管理 docs 站点、导航或 MkDocs。
+
+## 兼容性与平台
+
+- **DSH**：`>=0.4.0-rc.2 <0.5.0`（`engines.dsh` 与两个 DSH peer 依赖范围一致）；**Node**：`^24.22.3 || >=26.13.1`（需要内置 `node:sqlite` 与扩展加载能力）。
+- **sqlite-vec**：`sqlite-vec@0.1.9` 是普通 npm 依赖；原生二进制不在插件 tarball 内，由 `sqlite-vec` 的 `optionalDependencies` 按 `os`/`cpu` 安装。`sqlite-vec@0.1.9` 提供的 5 个平台二进制：`darwin-x64`、`darwin-arm64`、`linux-x64`、`linux-arm64`、`win32-x64`（对应 `sqlite-vec-*` 平台包）。
+- **降级行为**：在不支持的平台/架构，或原生平台包缺失（如 `npm install --omit=optional`、安装不完整）时，插件不会崩溃：初始化、事实写入、FTS5 检索、`status` 继续可用；`search`（含 `mode=vector` / `hybrid`）仍返回 FTS5 结果并在 `vector.status=unavailable` 中给出原因，`mode=vector` 另附“向量不可用，已降级 FTS5”；`reindex --embeddings` / `--rebuild` 返回 `VECTOR_UNAVAILABLE` 错误且不发起 embedding 请求。未配置 embedding 时向量状态为 `disabled`。
+- **已知缺口**：`win32-arm64`、`darwin-ia32`、`linux-ia32`、Linux armv7、FreeBSD/OpenBSD/SunOS/Android 等组合没有预编译二进制；平台包只声明 `os`/`cpu`、无 `libc` 字段，Alpine/musl 等非 glibc 环境未声明支持、未实测。
+- **验证范围**：实机验证环境为 **macOS arm64（Darwin arm64）/ Node v26.15.1 / npm 11.21.3 / pnpm 10.34.5**（tarball 全新安装 + 原生加载）；不支持平台与缺少平台包为隔离模拟；`darwin-x64`、`linux-x64`、`linux-arm64`、`win32-x64` 仅按上游包元数据静态核对，**未逐平台实机验证**。CLI 是纯 Node ESM，不依赖 POSIX shell 命令；Windows 上可直接 `node bin/knowledge.js ...` 或使用包管理器生成的 shim（PowerShell/cmd 中 GitHub 安装 URL 的 `<`、`>`、`#`、`&` 注意加引号），但 Windows 端到端未实测。
+- 插件版本以 GitHub tag/commit 发布，**不发 npm 包**；升级后重启 DSH 会话使新版本生效。
+
 ## 与其它插件的边界
 
 - **codegraph**：代码结构、符号、文件、调用路径、影响面 = codegraph；决策/约束/根因/事实/来源 = knowledge。knowledge 不存 AST/调用图/源码，不依赖 codegraph。
 - **Project Steward**：负责 AGENTS/README/index、`.agents/plans`、官方脚手架记录、Git 策略；`.agents/knowledge/` 默认加入其 `knowledge=local` 忽略类（整目录忽略）。steward 不读取/不调用知识库。
 - **dsh-pipeline**：开发流程与门禁；知识库不属于流程状态机。`turn-stopping` 提醒只给主会话，子代理静默，绝不阻塞/自动写入。
 - **dsh-llm-wiki / llm-wiki skill**：已退役，由本插件取代；旧 docs 站点不自动迁移/同步。一次性迁移用 `knowledge import-docs <docs/...>` 入候选，再由 agent 审核写入；站点构建/导航由 `brain site`（VitePress）负责，知识库不管理 docs 站点、导航或 MkDocs。
-- **dsh-llm-wiki 旧包**：保留历史版本/市场条目以支持回滚；新项目请安装 `@caleee/dsh-knowledge`。
+- **前身 `@caleee/dsh-llm-wiki`**：从未发布市场条目或 release tag，不提供回滚；源码仅作为历史参考，新项目请安装本插件。
 
 ## 数据位置与 Git
 

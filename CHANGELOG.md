@@ -5,6 +5,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增 `@caleee/dsh-knowledge`：Agent 原生的项目知识库（`.agents/knowledge/knowledge.db`）。以 SQLite + FTS5 为核心、`sqlite-vec` 可选向量检索（RRF 融合），保存实体、双时态事实、来源指针、关系与待审核候选。
+- 提供 8 个 `knowledge_*` 工具、`knowledge` CLI、内置运行时 skill 与设置页/只读知识浏览器（按项目启用、默认全部关闭）；支持旧文档导入候选、确定性 Markdown 导出与审计记录。
+- 无需 embedding 即可使用；embedding 密钥仅保留在 Host，不在界面或配置下发中回显；`dev`/`test` 可注入 fetch 做隔离验证。
+
 ## [@caleee/dsh-sync@0.1.1] - 2027-01-02
 
 ### Changed

@@ -74,7 +74,7 @@ test('locale metadata exists in en and zh and package manifest declares the docu
   assert.match(zh.meta.description, /默认全部关闭/)
   assert.equal(pkg.name, '@caleee/dsh-knowledge')
   assert.equal(pkg.private, undefined)
-  assert.equal(pkg.version, '0.0.0')
+  assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
   assert.equal(pkg.bin.knowledge, './bin/knowledge.js')
   assert.ok(pkg.dependencies['sqlite-vec'])
   assert.deepEqual(pkg.dsh.client.inject, [
@@ -130,7 +130,7 @@ test('entrypoint and client/server split keep writes only in agent tools/CLI, ne
 })
 
 test('documented files are present and valid JSON/JS syntax', () => {
-  for (const rel of ['README.md', 'docs/DETAIL.md', 'skill/SKILL.md', 'locale/en.json', 'locale/zh.json', 'icon.svg', 'LICENSE', 'cordis.patch.yml']) {
+  for (const rel of ['README.md', 'docs/DETAIL.md', 'docs/preview.svg', 'skill/SKILL.md', 'locale/en.json', 'locale/zh.json', 'icon.svg', 'LICENSE', 'cordis.patch.yml']) {
     assert.equal(existsSync(join(PKG, rel)), true, rel)
   }
   for (const rel of ['index.js', 'client.js', 'lib.js', 'bin/knowledge.js']) {
@@ -138,4 +138,11 @@ test('documented files are present and valid JSON/JS syntax', () => {
     assert.equal(r.status, 0, `${rel}: ${r.stderr}`)
   }
   assert.match(readFileSync(join(PKG, 'skill/SKILL.md'), 'utf8'), /knowledge_search/)
+  const readme = readFileSync(join(PKG, 'README.md'), 'utf8')
+  assert.match(readme, /!\[.*\]\(docs\/preview\.svg\)/)
+  assert.match(readme, /## 30 秒上手/)
+  assert.match(readme, /## 从旧 llm-wiki 迁移/)
+  assert.match(readme, /## 兼容性与平台/)
+  assert.match(readme, /从未发布市场条目或 release tag/)
+  assert.match(readFileSync(join(PKG, 'docs/DETAIL.md'), 'utf8'), /!\[.*\]\(preview\.svg\)/)
 })

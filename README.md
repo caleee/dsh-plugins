@@ -24,6 +24,7 @@
 | [`@caleee/dsh-llm-wiki`](packages/dsh-llm-wiki/README.md) | 市场型 | llm-wiki 知识治理：内置瘦身后的 `llm-wiki` 运行时 skill，按项目启用 `llm_wiki` 工具（lint：P1 目录预算/断链/可选语义与孤儿页；drift：上游与分析篇 git 时间比较；clean/move/export：默认预览、显式 `apply` 才写盘）；不含站点/导航，站点工具链归 `brain site` |
 | [`@caleee/dsh-rtk`](packages/dsh-rtk/README.md) | 市场型 | RTK 输出压缩：按 agent 遮蔽 shell 工具经 `rtk rewrite` 改写命令（prefix，带独立校验与账本隔离），可选的 `rtk pipe` 结果压缩（含本地清理/窗口/测试通过行裁剪与完整原文 spill 回读），内置 `rtk` 运行时 skill、设置卡与统计页；依赖可选的系统 `rtk` CLI ≥1.4.0，缺失时自动降级 |
 | [`@caleee/dsh-sync`](packages/dsh-sync/README.md) | 市场型 | DSH 配置同步：私有 Git、SSH、局域网 P2P 与本地导出/导入；同步配置与 skills，可选白名单凭据加密；文件级三方合并与冲突处理；排除会话、插件运行数据与设备绑定登录态；按需调用系统 `git`/`ssh` |
+| [`@caleee/dsh-knowledge`](packages/dsh-knowledge/README.md) | 市场型 | Agent 原生的项目知识库：按项目启用 `.agents/knowledge/knowledge.db`（SQLite + FTS5，`sqlite-vec` 可选向量），记录实体/双时态事实/来源/关系/候选；`knowledge_*` 工具、`knowledge` CLI、运行时 skill 与设置页/只读知识浏览器；默认关闭、不进 git、写入需显式调用 |
 
 ## 安装（GitHub 分发，不发 npm 包）
 
@@ -88,6 +89,14 @@ dsh plugin --profile <profile> add "github:caleee/dsh-plugins#<commit-sha>&path:
 dsh plugin --profile <profile> add "github:caleee/dsh-plugins#main&path:/packages/dsh-llm-wiki"
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-llm-wiki
 
+# 市场型 @caleee/dsh-knowledge（首次发布后用固定 release tag）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#@caleee/dsh-knowledge@<version>&path:/packages/dsh-knowledge"
+# 固定 commit（<commit-sha> 取 main / tag 对应提交）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#<commit-sha>&path:/packages/dsh-knowledge"
+# 或跟踪 main / 本地 link（开发）
+dsh plugin --profile <profile> add "github:caleee/dsh-plugins#main&path:/packages/dsh-knowledge"
+dsh plugin --profile <profile> add link:$PWD/packages/dsh-knowledge
+
 # 从本地检出（开发；市场型同样可用）
 dsh plugin --profile <profile> add link:$PWD/packages/dsh-pipeline
 
@@ -101,6 +110,7 @@ dsh plugin --profile <profile> remove @caleee/dsh-project-steward
 dsh plugin --profile <profile> remove @caleee/dsh-rtk
 dsh plugin --profile <profile> remove @caleee/dsh-sync
 dsh plugin --profile <profile> remove @caleee/dsh-llm-wiki
+dsh plugin --profile <profile> remove @caleee/dsh-knowledge
 ```
 
 切换/移除后重启对应 DSH 会话（或新建会话）使插件生效。配置核对：
@@ -122,8 +132,8 @@ pnpm release:check    # 版本/CHANGELOG/tag/市场索引一致性（--strict �
 ```
 
 - Node ESM；Node `^24.22.3 || >=26.13.1`（与 DSH 0.4.0-rc.2 要求一致）。
-- 包目录：`packages/dsh-pipeline/`、`packages/dsh-repo-guard/`、`packages/dsh-commit-message/`、`packages/dsh-project-steward/`、`packages/dsh-llm-wiki/`、`packages/dsh-rtk/`、`packages/dsh-sync/`（市场型）、`packages/dsh-brain-capture/`、`packages/dsh-feedback/`（自用型）；每个包源码 `lib.js`（纯函数）+ `index.js`（插件接线），`dsh-rtk` 另有 `runner.js`（rtk 子进程封装），`dsh-sync` 另有 `adapters.js`（git/SSH/局域网/本地通道）与 `client.js`（浏览器 UI），测试 `tests/`。
-- 运行时依赖边界：DSH 服务与 peer 只使用官方包（`@deepseek-ai/dsh-tools` / `@deepseek-ai/dsh-llm` / `@deepseek-ai/schemastery`），不依赖第三方插件或本机 skills。市场型 `dsh-commit-message`、`dsh-project-steward`、`dsh-llm-wiki` 与 `dsh-repo-guard` 按设计调用系统 `git` 命令（需在 `PATH`；这是官方约定允许的系统工具，其他本机 CLI/服务不使用）；`dsh-rtk` 按设计调用可选的系统 `rtk` CLI（≥1.4.0，经 `PATH`，缺失/过旧时 fail-open）；`dsh-sync` 按设计调用系统 `git` 与 `ssh`（需在 `PATH`，仅对应通道启用时调用，失败只影响该通道）；`dsh-feedback` 按自用型设计调用本机 `gh`（解压回退 `zstd`）、`git`（只读 `rev-parse --short HEAD`）、读取本机会话日志（`~/.dsh/sessions/`）与目标仓本机克隆的声明源（默认 `~/Documents/repository/{skills,dsh-plugins}`）。
+- 包目录：`packages/dsh-pipeline/`、`packages/dsh-repo-guard/`、`packages/dsh-commit-message/`、`packages/dsh-project-steward/`、`packages/dsh-knowledge/`、`packages/dsh-llm-wiki/`、`packages/dsh-rtk/`、`packages/dsh-sync/`（市场型）、`packages/dsh-brain-capture/`、`packages/dsh-feedback/`（自用型）；每个包源码 `lib.js`（纯函数）+ `index.js`（插件接线），`dsh-rtk` 另有 `runner.js`（rtk 子进程封装），`dsh-sync` 另有 `adapters.js`（git/SSH/局域网/本地通道）与 `client.js`（浏览器 UI），`dsh-knowledge` 另有 `bin/knowledge.js` CLI 与 `client.js` 设置页/只读知识浏览器，测试 `tests/`。
+- 运行时依赖边界：DSH 服务与 peer 只使用官方包（`@deepseek-ai/dsh-tools` / `@deepseek-ai/dsh-llm` / `@deepseek-ai/schemastery`），不依赖第三方插件或本机 skills。`dsh-knowledge` 另以 Node 内置 `node:sqlite` 与 npm 依赖 `sqlite-vec` 实现本地存储/可选向量检索（无外部服务；embedding 端点由用户配置）；市场型 `dsh-commit-message`、`dsh-project-steward`、`dsh-llm-wiki` 与 `dsh-repo-guard` 按设计调用系统 `git` 命令（需在 `PATH`；这是官方约定允许的系统工具，其他本机 CLI/服务不使用）；`dsh-rtk` 按设计调用可选的系统 `rtk` CLI（≥1.4.0，经 `PATH`，缺失/过旧时 fail-open）；`dsh-sync` 按设计调用系统 `git` 与 `ssh`（需在 `PATH`，仅对应通道启用时调用，失败只影响该通道）；`dsh-feedback` 按自用型设计调用本机 `gh`（解压回退 `zstd`）、`git`（只读 `rev-parse --short HEAD`）、读取本机会话日志（`~/.dsh/sessions/`）与目标仓本机克隆的声明源（默认 `~/Documents/repository/{skills,dsh-plugins}`）。
 - 贡献约定见 [AGENTS.md](AGENTS.md)；新增插件见 [docs/ADDING_PLUGIN.md](docs/ADDING_PLUGIN.md)。
 
 ## 版本、Tag 与市场索引

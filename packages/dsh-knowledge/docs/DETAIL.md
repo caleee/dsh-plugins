@@ -1,6 +1,8 @@
+![Agent 原生的项目知识库：启用项目、FTS 检索、来源与可选 embedding](preview.svg)
+
 # @caleee/dsh-knowledge — 实现细节
 
-本文记录 `@caleee/dsh-knowledge` 0.0.0 的实际实现、边界与限制，对应设计文档 `.agents/plans/14-agent-knowledge-design.md`（未入仓）与实现计划 `.agents/plans/15-agent-knowledge-implementation.md`。
+本文记录 `@caleee/dsh-knowledge` 的实际实现、边界与限制，对应设计文档 `.agents/plans/14-agent-knowledge-design.md`（未入仓）与实现计划 `.agents/plans/15-agent-knowledge-implementation.md`。
 
 ## 1. 定位
 
@@ -18,7 +20,7 @@
 | `tests/*.test.mjs` | `lib` / `plugin` / `cli` / `ui` 四组 node --test |
 | `locale/{en,zh}.json` | 市场元数据 `meta.title/description/detail` |
 
-运行时依赖：Node 内置 `node:sqlite`（需要 Node `^24.22.3 || >=26.13.1`），`sqlite-vec@0.1.9`（npm 依赖，含平台原生二进制），DSH 官方 peer `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-llm`（仅类型/运行时服务约定，不直接调用 LLM 网络）、`@deepseek-ai/schemastery`。**不**依赖第三方插件、外部 skills，也**不**调用系统 `git`/Python。embedding 请求用 `globalThis.fetch`，由配置的 OpenAI 兼容端点发起，普通 HTTPS 请求。
+运行时依赖：Node 内置 `node:sqlite`（需要 Node `^24.22.3 || >=26.13.1`），`sqlite-vec@0.1.9`（普通 npm 依赖；平台原生二进制由 `sqlite-vec` 的 `optionalDependencies` 按 `os`/`cpu` 安装，不在本插件 tarball 中），DSH 官方 peer `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-llm`（仅类型/运行时服务约定，不直接调用 LLM 网络）、`@deepseek-ai/schemastery`。**不**依赖第三方插件、外部 skills，也**不**调用系统 `git`/Python。embedding 请求用 `globalThis.fetch`，由配置的 OpenAI 兼容端点发起，普通 HTTPS 请求。缺少 `sqlite-vec` 平台包时自动降级为 FTS5（详见 README“兼容性与平台”）。
 
 ## 3. 数据位置与定位
 
