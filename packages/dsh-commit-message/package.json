@@ -1,6 +1,6 @@
 {
   "name": "@caleee/dsh-commit-message",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "DeepSeek Harness market plugin for Conventional Commits guidance plus optional per-repository auto-push after a successful agent git commit: an embedded commit-message skill, a settings-page repository switch, and a tools/result observer that pushes opted-in repositories.",
   "type": "module",
   "license": "Apache-2.0",

@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [@caleee/dsh-commit-message@0.1.0] - 2027-01-02
+
 ### Added
 
 - 新增市场型插件 `@caleee/dsh-commit-message`（开发版，尚未发布）：自包含内置 `commit-message` commit 规范判据（Conventional Commits，Type 英文 / 中文描述 / 禁 emoji；与 skills 仓同名 skill 内容一致，以更低 rank 优先注册为 bundled runtime skill，不改动其他 agent 的 skill 分发）。
