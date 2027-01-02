@@ -68,6 +68,12 @@ importers:
         specifier: 3.21.0
         version: 3.21.0
 
+  packages/dsh-sync:
+    devDependencies:
+      '@deepseek-ai/schemastery':
+        specifier: 3.21.0
+        version: 3.21.0
+
 packages:
 
   '@deepseek-ai/cordis@4.3.0':
